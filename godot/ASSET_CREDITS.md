@@ -48,6 +48,11 @@ The two payment one-shots were cut from Freesound previews, both licensed **CC0 
 - `assets/sounds/payment_kaching.wav` plays whenever a returned card is paid for. It is the first 1.8 s of **"Cash Register Purchase" by Zott820** (60 Hz high-pass, 0.6 s fade-out, -2 dBFS peak). Source: https://freesound.org/s/209578/
 - `assets/sounds/payment_tip.wav` follows the ka-ching 0.45 s later when a customer tips. It is the first 2.4 s of **"Success Jingle" by Kastenfrosch** (80 Hz high-pass, 0.5 s fade-out, -4 dBFS peak). Source: https://freesound.org/s/521949/
 
+The two reassembly one-shots were cut from Freesound previews, both licensed **CC0 1.0** (https://creativecommons.org/publicdomain/zero/1.0/): decoded to mono 44.1 kHz, second-order 120 Hz high-pass, a 2 ms fade-in and a squared fade-out, peak-normalised to -2 dBFS and stored as 16-bit PCM WAV.
+
+- `assets/sounds/part_snap.wav` plays when the heatsink or fan goes back on with its work done (a part refitted unfinished gets the set-down thud instead). It is the click of **"Lego Click (short)" by ImmergoMedia** (two Lego pieces tapped together, 0.022-0.110 s), followed 55 ms later by the same click at 0.85x pitch and 0.55 gain for a stud-snap "click-clack", 0.16 s. Source: https://freesound.org/s/670000/
+- `assets/sounds/fan_cable_click.wav` plays as the fan cable's plug clicks home, and at 0.8x pitch as it is unplugged. It is the second plug-in click of **"USB plug in, short, two sticks, mono" by mm.802** (0.322-0.388 s), 0.07 s. Source: https://freesound.org/s/737898/
+
 `assets/shop-interior.glb` is the repository-authored workshop, exported from `models/shop-interior.blend`. Visual references and export instructions are recorded in `models/shop-interior.md`; no third-party model or photo textures are embedded.
 
 `assets/fonts/PermanentMarker-Regular.ttf` is **Permanent Marker** by Font Diner, licensed under the Apache License 2.0 (`assets/fonts/LICENSE-PermanentMarker.txt`). Techs write fault tags with it. `assets/fonts/Caveat-Variable.ttf` is **Caveat** by The Caveat Project Authors, licensed under the SIL Open Font License 1.1 (`assets/fonts/OFL-Caveat.txt`). Customer notes and tech signatures use it. Both come from the Google Fonts repository (https://github.com/google/fonts).

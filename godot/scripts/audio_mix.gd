@@ -27,6 +27,8 @@ const HEAT_GUN := &"HeatGun"
 const SUCTION_PEN := &"SuctionPen"
 const PAYMENT := &"Payment"
 const TIP := &"Tip"
+const PART_SNAP := &"PartSnap"
+const FAN_CABLE := &"FanCable"
 const CHANNELS := [
 	[MASTER, "Master"],
 	[FAN_QUIET, "Fan, quiet loop"],
@@ -37,6 +39,8 @@ const CHANNELS := [
 	[SCREWDRIVER, "Screwdriver"],
 	[JINGLE, "Clean jingle"],
 	[GPU_ATTACH, "GPU seating"],
+	[PART_SNAP, "Part reattached, work done"],
+	[FAN_CABLE, "Fan cable plug"],
 	[MONITOR_POWER, "Monitor power button"],
 	[RACING_GAME, "Racing test game"],
 	[STICKER_PEEL, "Sticker peel"],

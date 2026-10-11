@@ -19,6 +19,7 @@ const BuildView = preload("res://scripts/build_view.gd")
 const Glue = preload("res://scripts/gpu_glue.gd")
 const NeighbourhoodMap = preload("res://scripts/neighbourhood_map.gd")
 const MapDisplay = preload("res://scripts/map_display.gd")
+const RefitFeedback = preload("res://scripts/refit_feedback.gd")
 ## The parcel rides low in both hands, tilted so its lid (and paperwork) faces the player.
 ## Drawn a little smaller and close, so it neither fills the view nor sinks into the desk.
 ## (0.8 scale, tilted 0.45 rad about X.)
@@ -64,6 +65,7 @@ var tool_selection_busy := false
 var closeup: CanvasLayer
 var paste: Node
 var bearing: Node
+var refit_feedback: Node
 var connector: Node
 ## Megacorp warranty glue over the screws (gpu_glue.gd).
 var glue: Node
@@ -175,6 +177,11 @@ func _ready() -> void:
 	bearing.configure(self)
 	service.refit_block = bearing.refit_block
 	testing_station.bearing = bearing
+	# After the paste and bearing: it judges their state as an assembly goes back on.
+	refit_feedback = RefitFeedback.new()
+	refit_feedback.name = "RefitFeedback"
+	add_child(refit_feedback)
+	refit_feedback.configure(self)
 	connector = Connector.new()
 	connector.name = "Connector"
 	add_child(connector)
@@ -277,6 +284,7 @@ func _ready() -> void:
 		cleaning.set_muted(service.muted)
 		paste.set_muted(service.muted)
 		bearing.set_muted(service.muted)
+		refit_feedback.set_muted(service.muted)
 		glue.set_muted(service.muted)
 		jobs.set_muted(service.muted)
 		testing_station.set_muted(service.muted)

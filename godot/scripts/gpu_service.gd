@@ -2,6 +2,10 @@ extends Node
 ## Cable, fastener and assembly state. Every entry point checks rules and action guards.
 const Contract = preload("res://scripts/asset_contract.gd")
 const AudioMix = preload("res://scripts/audio_mix.gd")
+## The fan cable's connector latching into the board header; unplugging plays it lower.
+const CABLE_SOUND = preload("res://assets/sounds/fan_cable_click.wav")
+const CABLE_GAIN_DB := -6.0
+const UNPLUG_PITCH := 0.8
 signal changed
 signal notice(text: String)
 ## An assembly left, or returned to, its mounted home. Contact faces react to these.
@@ -32,6 +36,9 @@ var wires: Array = []
 var motion: Tween
 var muted := false
 var audio: AudioStreamPlayer
+var cable_audio: AudioStreamPlayer
+## True while the debug reassembly seats parts, so seating feedback stays quiet.
+var debug_seating := false
 ## Tray slots in RepairDesk space (scenes/repair_desk.tscn): four per row under the FAN and COOLER labels.
 const TRAY_FIRST_SLOT_X := 3.1
 const TRAY_SLOT_SPACING := 0.48
@@ -77,6 +84,12 @@ func configure(parts: Dictionary, evaluator: RefCounted, scene: Node3D, view_cam
 	audio.volume_db = -4.0
 	audio.bus = AudioMix.SCREWDRIVER
 	add_child(audio)
+	cable_audio = AudioStreamPlayer.new()
+	cable_audio.name = "FanCableSound"
+	cable_audio.stream = CABLE_SOUND
+	cable_audio.volume_db = CABLE_GAIN_DB
+	cable_audio.bus = AudioMix.FAN_CABLE
+	add_child(cable_audio)
 
 func create_screw_seat(id: String) -> void:
 	var home: Dictionary = contract.homes[id]
@@ -166,7 +179,9 @@ func debug_reassemble(anywhere := false) -> bool:
 	removed.clear()
 	cable_connected = true
 	apply_cable_pose(0.0)
+	debug_seating = true
 	for id in seated: assembly_seated.emit(id)
+	debug_seating = false
 	changed.emit()
 	notice.emit("Debug: GPU fully reassembled.")
 	return true
@@ -213,13 +228,22 @@ func toggle_cable() -> bool:
 	cable_connected = not cable_connected
 	moving = true
 	changed.emit()
+	# The latch lets go as the plug starts to move.
+	if not cable_connected: play_cable(UNPLUG_PITCH)
 	motion = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	motion.tween_method(apply_cable_pose, cable_progress, 0.0 if cable_connected else 1.0, 0.24)
 	motion.finished.connect(func():
 		moving = false
+		# ...and clicks home as it seats.
+		if cable_connected: play_cable(1.0)
 		changed.emit()
 		notice.emit("Fan cable connected." if cable_connected else "Fan cable unplugged. Cooler screws are now accessible with the screwdriver."))
 	return true
+
+func play_cable(pitch: float) -> void:
+	if muted: return
+	cable_audio.pitch_scale = pitch * randf_range(0.97, 1.03)
+	cable_audio.play()
 
 func apply_cable_pose(value: float) -> void:
 	cable_progress = value
@@ -466,7 +490,9 @@ func refit_assembly() -> bool:
 
 func set_muted(value: bool) -> void:
 	muted = value
-	if muted: audio.stop()
+	if muted:
+		audio.stop()
+		cable_audio.stop()
 	changed.emit()
 
 func _process(delta: float) -> void:
@@ -476,6 +502,10 @@ func _process(delta: float) -> void:
 		part.global_position = held_position(part.global_basis)
 	if not active_screw.is_empty() and not muted and not audio.playing:
 		audio.play()
+
+## A one-shot still playing at exit would outlive the scene.
+func _exit_tree() -> void:
+	if cable_audio != null: cable_audio.stop()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT and audio != null:

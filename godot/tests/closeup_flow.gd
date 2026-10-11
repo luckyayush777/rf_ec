@@ -108,6 +108,7 @@ func run() -> void:
 		await capture("service-cable-connected" if connected else "service-cable-unplugged")
 	view.close()
 	bench.queue_free()
-	await process_frame
+	# The cable's click starts a frame ago; let the audio thread release it before quitting.
+	for frame in range(10): await process_frame
 	print("PASS: live close-up GUI picking, instant seating, pause/resume, focus loss, exact refit and physical scale" if failures.is_empty() else "FAIL: " + str(failures))
 	quit(0 if failures.is_empty() else 1)

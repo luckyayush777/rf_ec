@@ -27,6 +27,7 @@ SUITES = {
     'outside': ['outside_flow'],
     'progression': ['progression_flow'],
     'neighbourhood': ['neighbourhood_flow', 'billing_flow'],
+    'refit': ['refit_feedback_flow', 'fan_bearing_flow'],
 }
 
 
