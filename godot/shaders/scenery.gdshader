@@ -1,8 +1,9 @@
 shader_type spatial;
-// Outdoor geometry from `assets/outdoor-scenery.glb` (terrain, plants, fence, village). Lit by
-// the day cycle's sun or moon rather than the workshop lights; albedo is the painted vertex
-// colour. Aerial perspective layers the view: the meadow and lake stay clear and saturated, the
-// hills soften and the far range fades toward the sky haze. Village windows glow at night.
+// Outdoor geometry from `assets/outdoor-scenery.glb` (terrain, plants, fence, village) and the
+// visitor walking up the yard (`visitor.gd`). Lit by the day cycle's sun or moon rather than the
+// workshop lights; albedo is the painted vertex colour times `tint`. Aerial perspective layers
+// the view: the meadow and lake stay clear and saturated, the hills soften and the far range
+// fades toward the sky haze. Village windows glow at night.
 render_mode unshaded, shadows_disabled, cull_disabled;
 
 uniform vec3 light_dir = vec3(0.0, 1.0, 0.0);
@@ -23,6 +24,10 @@ uniform float glow = 0.0;
 uniform float night = 0.0;
 uniform vec3 glow_color : source_color = vec3(1.0, 0.74, 0.38);
 uniform vec3 glass_color : source_color = vec3(0.22, 0.27, 0.32);
+// Albedo for meshes without painted vertex colours (the visitor's clothes and skin).
+uniform vec3 tint : source_color = vec3(1.0);
+// Lifts downward faces out of the dark ground bounce (faces: a shaded chin reads as a beard).
+uniform float ground_lift = 0.0;
 
 varying vec3 world_position;
 varying vec3 world_normal;
@@ -45,8 +50,8 @@ void fragment() {
 	// Soft two-tone light: warm sunlit faces, sky-tinted shadow sides.
 	float diffuse = clamp((dot(n, light_dir) + wrap) / (1.0 + wrap), 0.0, 1.0);
 	diffuse = smoothstep(0.0, 0.85, diffuse);
-	vec3 ambient = mix(ground_color, ambient_color, n.y * 0.5 + 0.5) * 0.75;
-	vec3 color = COLOR.rgb * (ambient + light_color * diffuse * 0.9);
+	vec3 ambient = mix(ground_color, ambient_color, clamp(n.y * 0.5 + 0.5 + ground_lift, 0.0, 1.0)) * 0.75;
+	vec3 color = COLOR.rgb * tint * (ambient + light_color * diffuse * 0.9);
 	color = mix(color, mix(glass_color * (ambient + light_color * 0.3), glow_color * 1.6, smoothstep(0.15, 0.6, night)), glow);
 	float haze = 1.0 - exp(-pow(length(to_eye) / haze_distance, 2.0));
 	color = mix(color, haze_color, haze * haze_amount * (1.0 - glow * night * 0.6));

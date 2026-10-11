@@ -711,6 +711,7 @@ func update_reticle(hit: Dictionary, tools: Node, inspection: Node, service: Nod
 		"computer": prompt = "E / Click: use the shop computer"
 		"delivery_box": prompt = "E / Click: open the box"
 		"parcel": prompt = "E / Click: pick up the parcel"
+		"gift": prompt = "E / Click: put the gift up on the thank-you board"
 		"empty_box": prompt = "E / Click: pick up the empty box and move it aside"
 		"exit_door": prompt = "E / Click: leave the shop and end the day"
 		"sealed_box": prompt = "Thermal camera, still sealed"

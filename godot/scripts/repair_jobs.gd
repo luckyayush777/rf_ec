@@ -10,6 +10,9 @@ extends Node
 ## satisfaction plus their time satisfaction, and it colours their household on the map.
 ## A card goes back once it is reassembled and out of hand; nobody pays for a card that is
 ## still broken.
+## In first-person play a customer's card is walked to the hatch by a member of the household,
+## rolled at random when the job is accepted (`job.person`), and the same person comes back to
+## collect it, looking as pleased as their rating; delighted ones sometimes bring a gift.
 signal changed
 signal notice(text: String)
 
@@ -19,6 +22,8 @@ const GpuStyle = preload("res://scripts/gpu_style.gd")
 const Materials = preload("res://scripts/bill_of_materials.gd")
 const Neighbourhood = preload("res://scripts/neighbourhood.gd")
 const AudioMix = preload("res://scripts/audio_mix.gd")
+const Visitor = preload("res://scripts/visitor.gd")
+const ThanksWall = preload("res://scripts/thanks_wall.gd")
 ## A cash register rings up every paid return; a tip adds a short happy motif just after it.
 const KACHING = preload("res://assets/sounds/payment_kaching.wav")
 const TIP_SOUND = preload("res://assets/sounds/payment_tip.wav")
@@ -85,6 +90,10 @@ const EXPECTED_DAYS := 1
 const SAME_DAY_TIP_CHANCE := 0.5
 const TIP_SHARE := Vector2(0.1, 0.25)
 const MIN_TIP := 2
+## How a customer remembers each fault after it was put right.
+const REMEMBERED := {"dust": "clogged fan", "paste": "dried paste", "bearing": "grinding fan", "connector": "flaky connector"}
+## Chance a customer brings a thank-you gift when they collect, by satisfaction.
+const GIFT_CHANCE := {5: 0.7, 4: 0.25}
 
 var bench: Node3D
 var box: Node3D
@@ -110,6 +119,8 @@ var last_brand := ""
 var neighbourhood := Neighbourhood.new()
 ## Megacorp cards arrive glued shut only in progression play; fixtures opt in per job.
 var megacorp_glue := false
+## The last customer rolled, so the next one looks different.
+var last_person := {}
 var kaching_audio: AudioStreamPlayer
 var tip_audio: AudioStreamPlayer
 var muted := false
@@ -318,16 +329,58 @@ func accept(id: int) -> bool:
 		offers[index] = make_exterior_job() if job.get("exterior_clean", false) else make_job()
 		last_refusal = ""
 		var tech := is_tech(job)
+		var regular := regular_text(job)
+		if not tech: roll_person(job)
 		box.deliver("JOB #%d  /  %s\n710  /  2GB DDR3\nANTI-STATIC PACKED" % [job.id, job.customer], job.brand,
 			fault_labels(job.faults) if tech else [], "" if tech else job.complaint, job.get("signature", ""))
 		# First-person play receives it through the window hatch; legacy fixtures keep the desk drop.
+		# Customers walk their own card up to it; a tech's comes by post.
 		var hatch: Node3D = bench.get("delivery_window")
-		if hatch != null: hatch.receive()
-		notice.emit("Job #%d accepted. %s's card is on its way to the delivery hatch under the window." % [job.id, job.customer]
+		if hatch != null: hatch.receive({} if tech else job.person, "" if tech else speech(job.complaint, regular != ""))
+		notice.emit((("Job #%d accepted. %s's card is in the post to the delivery hatch under the window." if tech else
+			"Job #%d accepted. %s is bringing the card up the path to the delivery hatch under the window.") % [job.id, job.customer]
 			if hatch != null else "Job #%d accepted. %s's card is boxed on the repair desk." % [job.id, job.customer])
+			+ ("" if regular == "" else " " + regular))
 		changed.emit()
 		return true
 	return false
+
+## A customer's household sends one of its members with the card: a random person, never the
+## spitting image of the last one, named with the household's family name.
+func roll_person(job: Dictionary) -> void:
+	var household := neighbourhood.home(job.get("home", ""))
+	job.person = Visitor.roll_person(rng, household.get("family", ""), last_person)
+	last_person = job.person
+	if not household.is_empty(): job.customer = job.person.name
+
+## A note as the customer says it at the window; regulars say hello first.
+static func speech(note: String, regular := false) -> String:
+	var said := note.left(1).to_upper() + note.substr(1)
+	return ("Hi again! " if regular else "") + said
+
+## How a household that has been before is greeted: who came last time and what happened to
+## their card, or empty for a first visit.
+func regular_text(job: Dictionary) -> String:
+	var household := neighbourhood.home(job.get("home", ""))
+	var visits: Array = household.get("visits", [])
+	if visits.is_empty(): return ""
+	var last: Dictionary = visits.back()
+	var ago: int = day() - last.day
+	var when: String = "today" if ago <= 0 else "yesterday" if ago == 1 else "%d days ago" % ago
+	if not last.fixed: return "%s again: %s's card went back still broken %s." % [household.resident, last.name, when]
+	var what: Array[String] = []
+	for kind in last.faults: what.append(REMEMBERED.get(kind, String(kind)))
+	return "%s again: you fixed %s's %s %s." % [household.resident, last.name, " and ".join(what), when]
+
+## The face a customer pulls when they collect: from the job and their rating.
+static func mood_for(paid: bool, stars: int) -> String:
+	if not paid or stars <= 2: return "grumpy"
+	return "neutral" if stars == 3 else "happy"
+
+## A thank-you gift a delighted customer brings, or empty.
+func gift_for(stars: int) -> String:
+	if rng.randf() >= GIFT_CHANCE.get(stars, 0.0): return ""
+	return ThanksWall.KINDS[rng.randi_range(0, ThanksWall.KINDS.size() - 1)]
 
 ## One click opens the box; the card lifts out into the holder carrying its rolled faults.
 func unbox() -> void:
@@ -428,7 +481,10 @@ func return_card() -> Dictionary:
 		stars = rating.stars
 		tip = rating.tip
 		if paid: feedback = "Works perfectly! " + " ".join(rating.remarks)
-		if job.home != "": opened = neighbourhood.record(job.home, stars)
+		if job.home != "":
+			var person: Dictionary = job.get("person", {})
+			opened = neighbourhood.record(job.home, stars, {"day": day(), "name": person.get("first", job.customer),
+				"faults": job.faults, "fixed": paid, "stars": stars})
 	amount += tip
 	balance += amount
 	if amount > 0: play_payment(tip > 0)
@@ -441,9 +497,19 @@ func return_card() -> Dictionary:
 	bench.cleaning.end()
 	bench.gpu.visible = false
 	box.take_away()
-	var message := "Job #%d returned to %s. %s%s%s" % [job.id, job.customer,
+	# The customer who brought it comes back for it; otherwise the courier takes it.
+	var collecting := false
+	var hatch: Node3D = bench.get("delivery_window")
+	if hatch != null and not is_tech(job) and not job.get("person", {}).is_empty():
+		var gift := gift_for(stars) if paid else ""
+		var says: String = feedback if paid else "Hm. " + feedback
+		if gift != "": says += " " + ThanksWall.line_for(gift)
+		collecting = hatch.collect(job.person, mood_for(paid, stars), says, job.brand, gift)
+		last_result.gift = gift if collecting else ""
+	var message := "Job #%d returned to %s. %s%s%s%s" % [job.id, job.customer,
 		"Paid $%d." % amount if paid else "They say %s. No payment." % said,
-		" Tipped $%d." % tip if tip > 0 else "", "" if stars == 0 else " Satisfaction %d/5." % stars]
+		" Tipped $%d." % tip if tip > 0 else "", "" if stars == 0 else " Satisfaction %d/5." % stars,
+		" %s is coming to the hatch to collect it." % job.person.first if collecting else ""]
 	for zone in opened:
 		message += " Word gets around: %s now trusts your bench, and its households will call. %s is not pleased." % [zone, Neighbourhood.MEGACORP]
 		while offers.size() < offer_count(): offers.append(make_job())

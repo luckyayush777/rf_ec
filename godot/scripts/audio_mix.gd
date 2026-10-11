@@ -22,6 +22,7 @@ const SET_DOWN := &"SetDown"
 const OIL_DROP := &"OilDrop"
 const PASTE_SQUEEZE := &"PasteSqueeze"
 const SHUTTER := &"Shutter"
+const COUNTER_BELL := &"CounterBell"
 const BUILD_PLACE := &"BuildPlace"
 const HEAT_GUN := &"HeatGun"
 const SUCTION_PEN := &"SuctionPen"
@@ -53,6 +54,7 @@ const CHANNELS := [
 	[UNBOX, "Unboxing"],
 	[SET_DOWN, "Card set down"],
 	[SHUTTER, "Delivery hatch shutter"],
+	[COUNTER_BELL, "Counter bell"],
 	[BUILD_PLACE, "Equipment and expansion placed"],
 	[PAYMENT, "Payment ka-ching"],
 	[TIP, "Tip motif"],

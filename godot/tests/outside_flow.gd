@@ -176,6 +176,8 @@ func run() -> void:
 	var accepted_at := Time.get_ticks_msec()
 	expect(jobs.accept(offer.id), "The job could not be accepted")
 	expect(box.location == "outside" and not box.visible and hatch.state == "waiting", "The parcel did not wait outside the hatch")
+	# A tech's card comes by post: nobody walks it up.
+	expect(jobs.is_tech(offer) and hatch.visitor == null and not hatch.visitor_coming(), "A tech's posted card came with a visitor")
 	jobs.unbox()
 	expect(not jobs.busy and jobs.active().state == "boxed", "A parcel still outside could be unboxed")
 	expect("on its way" in bench.hud.status_label.text or "delivery hatch" in bench.hud.status_label.text, "The status did not point at the hatch")

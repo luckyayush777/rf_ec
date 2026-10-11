@@ -422,6 +422,8 @@ func build_board() -> void:
 		details.add_child(text("#%d  %s  %s" % [offer.id, ("TECH " if tech else "") + offer.customer.to_upper() + ("" if place == "" else ", " + place.to_upper()),
 			offer.model.to_upper()], 14, DIM))
 		details.add_child(wrapped("> " + offer.complaint if tech else "> NOTE: \"%s\"" % offer.complaint, 15, 470))
+		var regular: String = "" if tech else jobs.regular_text(offer)
+		if regular != "": details.add_child(wrapped("REGULAR: " + regular.to_upper(), 13, 470, BRIGHT))
 		if offer.get("exterior_clean", false): details.add_child(text("STARTER CLEANING / BLOWER ONLY", 13, BRIGHT))
 		if not offer.get("glued", []).is_empty(): details.add_child(text(GLUE_WARNING, 13, BRIGHT))
 		if not missing.is_empty(): details.add_child(wrapped("NEEDS: " + ", ".join(missing).to_upper(), 13, 470, BRIGHT))

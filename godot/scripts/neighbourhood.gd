@@ -1,6 +1,7 @@
 extends RefCounted
-## The people the shop works for. Each household owns one card; a broken card makes it a red
-## household. A repaired card turns it green or yellow by how satisfied the customer was. The
+## The people the shop works for. Each household is a family that owns one card; a broken card
+## makes it a red household. Whoever in the family brings the card is rolled when the job is
+## accepted (`visitor.gd`), and each household remembers its visits, so regulars are recognised. A repaired card turns it green or yellow by how satisfied the customer was. The
 ## shop's zone of influence starts at one small zone; enough happy households open the next
 ## zone, which brings its households (and more customers) onto the job board. Locked zones are
 ## megacorp turf, and the megacorp gets pettier as the shop's zone grows.
@@ -38,15 +39,18 @@ const CAMPUS_TERRITORY := 3
 ## Where the shop and the megacorp's tower stand on the map.
 const SHOP_AT := Vector2(0.52, 0.858)
 const MEGACORP_AT := Vector2(0.14, 0.19)
-const RESIDENTS := ["Priya S.", "Marcus T.", "Elena V.", "Tomasz K.", "Aisha R.", "Jonah W.", "Mei L.", "Diego F.", "Sam O.",
-	"Fatima N.", "Lukas B.", "Grace H.", "Noor A.", "Ben C.", "Yuki M.", "Ola D.", "Rosa P.", "Ivan G."]
+## Family names, one per household.
+const FAMILIES := ["Sharma", "Taylor", "Varga", "Kowalski", "Rahman", "Walsh", "Lin", "Ferreira", "Okafor",
+	"Nasser", "Becker", "Hughes", "Aziz", "Chen", "Mori", "Dahl", "Pereira", "Ivanov"]
 ## Megacorp cards (MEGACORP brand) arrive with screws glued shut this often, more as the shop's
 ## zone grows; from GLUE_ALL_ZONES unlocked zones on, the cooler screws are glued as well.
 const GLUE_CHANCE := 0.5
 const GLUE_CHANCE_PER_ZONE := 0.25
 const GLUE_ALL_ZONES := 3
 
-## One per household: id, zone index, resident, map position, state and last satisfaction.
+## One per household: id, zone index, family, `resident` (how the board names it, "Varga
+## household"), map position, state, last satisfaction and `visits` (oldest first: shop day,
+## who came, the faults, whether it went back fixed, stars).
 var homes: Array[Dictionary] = []
 ## Zones the shop has opened, from the first.
 var unlocked := 1
@@ -55,8 +59,9 @@ func _init() -> void:
 	var index := 0
 	for zone in range(ZONES.size()):
 		for spot in ZONES[zone].homes:
-			homes.append({"id": "%s-%d" % [ZONES[zone].id, homes.size() + 1], "zone": zone, "resident": RESIDENTS[index % RESIDENTS.size()],
-				"at": spot, "state": RED, "stars": 0})
+			var family: String = FAMILIES[index % FAMILIES.size()]
+			homes.append({"id": "%s-%d" % [ZONES[zone].id, homes.size() + 1], "zone": zone, "family": family,
+				"resident": "%s household" % family, "at": spot, "state": RED, "stars": 0, "visits": []})
 			index += 1
 
 func home(id: String) -> Dictionary:
@@ -102,12 +107,13 @@ func pick(busy: Array, rng: RandomNumberGenerator, any_state := false) -> Dictio
 static func state_for(stars: int) -> String:
 	return GREEN if stars >= GREEN_AT else YELLOW if stars >= YELLOW_AT else RED
 
-## A card went back to household `id` with `stars` satisfaction (0 for a card still broken).
-## Returns the names of zones this opened, in order.
-func record(id: String, stars: int) -> Array[String]:
+## A card went back to household `id` with `stars` satisfaction (0 for a card still broken);
+## `visit` is remembered for next time. Returns the names of zones this opened, in order.
+func record(id: String, stars: int, visit: Dictionary = {}) -> Array[String]:
 	var entry := home(id)
 	var opened: Array[String] = []
 	if entry.is_empty(): return opened
+	if not visit.is_empty(): entry.visits.append(visit)
 	entry.stars = stars
 	entry.state = state_for(stars)
 	while unlocked < ZONES.size() and ready_to_open(unlocked):

@@ -24,7 +24,7 @@ SUITES = {
     'jobs': ['repair_jobs_flow', 'gpu_brand_flow', 'billing_flow'],
     'connector': ['edge_connector_flow'],
     'walking': ['first_person_flow'],
-    'outside': ['outside_flow'],
+    'outside': ['outside_flow', 'visitor_flow', 'pickup_flow'],
     'progression': ['progression_flow'],
     'neighbourhood': ['neighbourhood_flow', 'billing_flow'],
     'refit': ['refit_feedback_flow', 'fan_bearing_flow'],
