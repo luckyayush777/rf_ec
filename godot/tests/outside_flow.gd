@@ -1,7 +1,8 @@
 extends SceneTree
-## The right-wall window and mountain view, the day/night cycle from the shop clock, parcels
-## arriving through the delivery hatch and carried to the repair desk, and ending the day
-## through the front door. `-- --capture` writes the views to build/.
+## The right-wall window and mountain view, the day/night cycle from the shop clock, the hatch
+## shutter's sounds, a tech's parcel rolling in through the trade slot beside the hatch and
+## carried to the repair desk, and ending the day through the front door. `-- --capture`
+## writes the views to build/.
 var failures: Array[String] = []
 func expect(value: bool, message: String) -> void:
 	if not value:
@@ -171,42 +172,64 @@ func run() -> void:
 	expect(is_equal_approx(jobs.shop_minutes, 1440.0 + Jobs.OPENING_MINUTE), "After midnight the shop did not open that morning")
 	jobs.shop_minutes = Jobs.OPENING_MINUTE + 60.0
 
-	# Accepting a job sends the parcel to the hatch: nothing on the desk, nothing to open yet.
-	var offer: Dictionary = jobs.offers[0]
-	var accepted_at := Time.get_ticks_msec()
-	expect(jobs.accept(offer.id), "The job could not be accepted")
-	expect(box.location == "outside" and not box.visible and hatch.state == "waiting", "The parcel did not wait outside the hatch")
-	# A tech's card comes by post: nobody walks it up.
-	expect(jobs.is_tech(offer) and hatch.visitor == null and not hatch.visitor_coming(), "A tech's posted card came with a visitor")
-	jobs.unbox()
-	expect(not jobs.busy and jobs.active().state == "boxed", "A parcel still outside could be unboxed")
-	expect("on its way" in bench.hud.status_label.text or "delivery hatch" in bench.hud.status_label.text, "The status did not point at the hatch")
+	# The roller shutter: distinct opening and closing recordings on its own channel, each fitting
+	# the motion; muting silences both.
 	await stand(bench, Vector3(26.0, -4.43, -7.0), Vector3(Room.WALL_X.x, 1.0, -7.0))
-	while hatch.state == "waiting": await process_frame
-	var waited := (Time.get_ticks_msec() - accepted_at) / 1000.0
-	expect(waited > 2.0 and waited < 3.2, "The shutter opened after %.2f s, not 2-3 s" % waited)
+	var shutter_up := [false]
+	hatch.open_shutter(func(): shutter_up[0] = true)
 	expect(hatch.audio.playing and hatch.audio.bus == &"Shutter", "The shutter made no sound on its channel")
 	expect(hatch.audio.stream == hatch.SHUTTER_OPEN and hatch.SHUTTER_OPEN != hatch.SHUTTER_CLOSE, "The shutter did not use a distinct opening recording")
 	for stream in [hatch.SHUTTER_OPEN, hatch.SHUTTER_CLOSE]:
 		expect(stream.loop_mode == AudioStreamWAV.LOOP_DISABLED and stream.get_length() >= hatch.SHUTTER_TIME and stream.get_length() < hatch.SHUTTER_TIME + 0.5, "A shutter recording loops or does not fit the motion and its short decay")
-	while hatch.state == "opening": await process_frame
-	await create_timer(0.2).timeout
+	while not shutter_up[0]: await process_frame
 	await capture("outside-hatch-open")
-	while hatch.state == "sliding": await process_frame
-	expect(hatch.state == "closing" and hatch.audio.playing and hatch.audio.stream == hatch.SHUTTER_CLOSE, "The shutter did not play its closing recording as it descended")
+	var shutter_down := [false]
+	hatch.close_shutter(func(): shutter_down[0] = true)
+	expect(hatch.audio.playing and hatch.audio.stream == hatch.SHUTTER_CLOSE, "The shutter did not play its closing recording as it descended")
 	hatch.set_muted(true)
 	expect(not hatch.audio.playing, "Muting did not stop the shutter recording")
 	hatch.play_shutter(hatch.SHUTTER_CLOSE)
 	expect(not hatch.audio.playing, "A shutter recording played while muted")
 	hatch.set_muted(false)
+	while not shutter_down[0]: await process_frame
+
+	# Accepting a tech's job sends the parcel by courier to the trade slot beside the hatch:
+	# nothing on the desk, nothing to open yet, nobody walking it up, and the shutter stays down.
+	var offer: Dictionary = jobs.offers[0]
+	var accepted_at := Time.get_ticks_msec()
+	expect(jobs.accept(offer.id), "The job could not be accepted")
+	expect(box.location == "outside" and not box.visible and hatch.state == "waiting", "The parcel did not wait outside")
+	expect(jobs.is_tech(offer) and hatch.visitor == null and not hatch.visitor_coming(), "A tech's couriered card came with a visitor")
+	jobs.unbox()
+	expect(not jobs.busy and jobs.active().state == "boxed", "A parcel still outside could be unboxed")
+	expect("trade slot" in bench.hud.status_label.text, "The status did not point at the trade slot: %s" % bench.hud.status_label.text)
+	var slot: Transform3D = hatch.slot_transform()
+	expect(slot.origin.z > Room.SLOT_Z.x and slot.origin.z < Room.SLOT_Z.y and slot.origin.z > Room.HATCH_Z.y, "The trade slot's counter spot was not beside the hatch")
+	await stand(bench, Vector3(25.0, -4.43, -2.0), Vector3(Room.WALL_X.x, 0.4, slot.origin.z))
+	while hatch.state == "waiting": await process_frame
+	var waited := (Time.get_ticks_msec() - accepted_at) / 1000.0
+	expect(waited > 2.0 and waited < 3.2, "The courier's parcel reached the chute after %.2f s, not 2-3 s" % waited)
+	expect(hatch.state == "posting" and box.visible and box.global_position.x > Room.WALL_X.y, "The parcel was not left on the chute outside")
+	# It rolls in, pushing the flap open; the shutter never moves.
+	var widest := 0.0
+	var shot := false
+	while hatch.state == "posting":
+		widest = maxf(widest, -hatch.flap.rotation.z)
+		if not shot and box.global_position.x < Room.WALL_X.x + Room.SLOT_PANEL_X.y and box.global_position.x > Room.WALL_X.x - 0.3:
+			shot = true
+			await capture("outside-trade-slot")
+		expect(is_zero_approx(hatch.opening) and not hatch.audio.playing, "The shutter moved for a tech's parcel")
+		await process_frame
+	expect(widest > hatch.FLAP_OPEN * 0.9, "The parcel did not push the slot's flap open (%.2f rad)" % widest)
 	while hatch.busy(): await process_frame
-	expect(box.location == "sill" and box.visible and box.get_meta("action") == "parcel", "The parcel did not land on the hatch counter")
-	expect(box.global_transform.origin.distance_to(hatch.sill_transform().origin) < 0.01, "The parcel was not on the counter")
-	expect(is_zero_approx(hatch.opening) and hatch.slats.all(func(slat): return slat.visible), "The shutter did not close again")
+	expect(is_zero_approx(hatch.flap.rotation.z), "The slot's flap did not swing shut")
+	expect(box.location == "sill" and box.visible and box.get_meta("action") == "parcel", "The parcel did not land on the counter")
+	expect(box.global_transform.origin.distance_to(slot.origin) < 0.01, "The parcel was not on the counter inside the trade slot")
+	expect(is_zero_approx(hatch.opening) and hatch.slats.all(func(slat): return slat.visible), "The shutter was not down")
 	await capture("outside-parcel-on-sill")
 
 	# Pick it up from the counter, put it back with Q, pick it up again.
-	await stand(bench, Vector3(28.0, -4.43, -7.0), box.global_position + Vector3(0, 0.3, 0))
+	await stand(bench, Vector3(28.0, -4.43, -2.0), box.global_position + Vector3(0, 0.3, 0))
 	expect(bench.interaction_hit(centre()).get("action") == "parcel", "The parcel on the counter was not the aimed target")
 	await create_timer(0.15).timeout
 	expect("pick up the parcel" in bench.hud.interaction_hint.text, "No pick-up prompt on the parcel")
@@ -218,11 +241,11 @@ func run() -> void:
 	expect(box.location == "held", "E away from the desk dropped the parcel")
 	key(bench, KEY_Q)
 	await create_timer(0.45).timeout
-	expect(box.location == "sill" and box.get_parent() == bench, "Q did not put the parcel back on the hatch")
-	expect(box.global_transform.origin.distance_to(hatch.sill_transform().origin) < 0.01, "Q left the parcel off the counter")
+	expect(box.location == "sill" and box.get_parent() == bench, "Q did not put the parcel back on the counter")
+	expect(box.global_transform.origin.distance_to(slot.origin) < 0.01, "Q did not put the parcel back where it was lifted")
 	expect(box.scale.is_equal_approx(Vector3.ONE), "The parcel kept its carried size on the counter")
 	# Re-aim: a rendered run's real mouse may have turned the view.
-	await stand(bench, Vector3(28.0, -4.43, -7.0), box.global_position + Vector3(0, 0.3, 0))
+	await stand(bench, Vector3(28.0, -4.43, -2.0), box.global_position + Vector3(0, 0.3, 0))
 	await click_at(bench, centre())
 	await create_timer(0.4).timeout
 	expect(bench.carrying_parcel(), "The parcel could not be picked up again")

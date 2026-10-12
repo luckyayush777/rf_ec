@@ -1,8 +1,11 @@
 extends SceneTree
 ## The neighbourhood: households and zone unlocks, megacorp warranty glue (heat gun, then
 ## suction pen, in focus), the glue tools and map screen in the shop, the N map overlay and
-## the board growing as zones open.
+## the board growing as zones open; the shared tech reputation pool bringing techs (and board
+## slots) in, and the map's colours.
 const Neighbourhood = preload("res://scripts/neighbourhood.gd")
+const TechRep = preload("res://scripts/tech_reputation.gd")
+const Quality = preload("res://scripts/repair_quality.gd")
 var failures: Array[String] = []
 var notices: Array[String] = []
 func expect(value: bool, message: String) -> void:
@@ -60,9 +63,10 @@ func press(view: CanvasLayer, at: Vector2) -> void:
 
 func run() -> void:
 	await households()
+	tech_reputation()
 	await glue_service()
 	await progression()
-	print("PASS: households and zone unlocks, megacorp glue (heat gun then suction pen) blocking screws, glue tools and map screen in the shop, N map overlay, board growth" if failures.is_empty() else "FAIL: " + str(failures))
+	print("PASS: households and zone unlocks, tech reputation, megacorp glue (heat gun then suction pen) blocking screws, glue tools and map screen in the shop, N map overlay, board growth" if failures.is_empty() else "FAIL: " + str(failures))
 	quit(0 if failures.is_empty() else 1)
 
 func households() -> void:
@@ -363,5 +367,59 @@ func progression() -> void:
 	expect(jobs.active().is_empty() and jobs.last_result.get("id") == quick.id and jobs.last_result.paid and jobs.balance > paid_before,
 		"Debug fix-and-return did not pay for the card: %s" % [jobs.last_result])
 	expect(bench.glue.sealed.is_empty() and bench.service.removed.is_empty() and bench.service.cable_connected, "Debug fix-and-return left the card open or glued")
+	# Tech reputation: one short of the next tech, a good tech repair brings Kofi into the
+	# network with his own referral on a new board slot, and the map's panel shows the pool.
+	jobs.techs.points = TechRep.GOOD_PER_TECH - 1
+	var slots: int = jobs.offer_count()
+	var referral: Dictionary = jobs.make_job(["dust"], "tech")
+	referral.glued = []
+	jobs.offers[0] = referral
+	expect(jobs.accept(referral.id), "The tech referral could not be accepted")
+	await fetch_parcel(bench)
+	await jobs.unbox()
+	await settle(bench)
+	bench.debug_clean_gpu()
+	var good: Dictionary = jobs.return_card()
+	expect(good.paid and good.quality.good and jobs.techs.points == TechRep.GOOD_PER_TECH and jobs.techs.joined() == TechRep.STARTING + 1,
+		"A good tech repair did not bring the next tech in: %d points, %d techs" % [jobs.techs.points, jobs.techs.joined()])
+	expect(jobs.offer_count() == slots + 1 and jobs.offers.size() == slots + 1 and jobs.offers.any(func(offer: Dictionary): return offer.customer == "Kofi @ ByteBench"),
+		"The new tech did not post a referral on a new board slot: %s" % [jobs.offers.map(func(offer: Dictionary): return offer.customer)])
+	expect(good.joined == ["Kofi @ ByteBench"] and bench.hud.notice_label.text.contains("Kofi"), "Kofi joining gave no notice: " + bench.hud.notice_label.text)
+	bench.hud.show_map(true)
+	await process_frame
+	await capture("neighbourhood-map-tech-reputation")
+	bench.hud.show_map(false)
 	bench.queue_free()
 	for frame in range(10): await process_frame
+
+## The shared tech reputation pool: only good repairs (working and on time) earn a point, every
+## GOOD_PER_TECH points another tech joins and adds a board slot, and techs never leave.
+func tech_reputation() -> void:
+	var techs := TechRep.new()
+	expect(techs.joined() == TechRep.STARTING and techs.extra_slots() == 0 and techs.network().size() == TechRep.STARTING,
+		"The network did not start with %d techs" % TechRep.STARTING)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for roll in range(40):
+		expect(techs.pick(rng) in techs.network(), "A referral came from a tech outside the network")
+	var good := Quality.assess([], 1, 1)
+	var late := Quality.assess([], 2, 1)
+	var broken := Quality.assess(["dust"], 0, 1)
+	expect(techs.record(late).is_empty() and techs.record(broken).is_empty() and techs.points == 0 and techs.returned == 2 and techs.good == 0,
+		"A late or broken repair earned tech reputation")
+	var joined: Array = []
+	for repair in range(TechRep.GOOD_PER_TECH): joined += techs.record(good)
+	expect(techs.points == TechRep.GOOD_PER_TECH and joined == [TechRep.NETWORK[TechRep.STARTING]] and techs.extra_slots() == 1,
+		"Five good repairs brought in %s" % [joined])
+	var next: Dictionary = techs.next_unlock()
+	expect(next.name == TechRep.title(TechRep.NETWORK[TechRep.STARTING + 1]) and next.have == TechRep.GOOD_PER_TECH and next.need == TechRep.GOOD_PER_TECH * 2,
+		"Next tech read %s" % [next])
+	for repair in range(TechRep.GOOD_PER_TECH * 10): techs.record(good)
+	expect(techs.joined() == TechRep.NETWORK.size() and techs.next_unlock().is_empty(), "The network did not stop at every tech")
+	# The map: the shop's turf green, the contested zone a steady red, other land its megacorp's.
+	var Map = preload("res://scripts/neighbourhood_map.gd")
+	var area := Neighbourhood.new()
+	expect(Map.turf_color(0, area) == Map.OUR_TURF and Map.turf_color(1, area) == Map.WAR_TURF and
+		Map.turf_color(2, area) == Map.MEGACORP_COLORS[Neighbourhood.owner_of(2)].turf and
+		Map.turf_color(Neighbourhood.CAMPUS_TERRITORY, area) == Map.MEGACORP_COLORS[Neighbourhood.MEGACORP].campus, "Turf colours were not green, red and the megacorp's")
+	expect(Map.MEGACORP_COLORS.has(Neighbourhood.owner_of(Neighbourhood.CAMPUS_TERRITORY)) and area.rivals() == [Neighbourhood.MEGACORP], "Rival megacorps read %s" % [area.rivals()])

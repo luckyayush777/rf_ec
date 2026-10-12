@@ -64,7 +64,7 @@ func surface_hit_at(screen: Vector2, cleaning: bool = false) -> Dictionary:
 	var nearest := INF
 	var result: Dictionary = {}
 	for entry in entries:
-		# Pieces added during play (gift trays) may since have gone.
+		# Pieces added during play may since have gone.
 		if not is_instance_valid(entry.node): continue
 		var mesh: MeshInstance3D = entry.node
 		# Decorative pieces above the dustable fan cap do not block cleaning air.

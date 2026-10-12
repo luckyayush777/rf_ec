@@ -6,7 +6,7 @@ Developed and checked with **Godot 4.7.2**, using **GDScript and the Compatibili
 
 ## Implemented
 
-- **Repair jobs**: play opens on an empty bench. Take a job on the shop computer's internal portal; someone from the customer's household walks the card up the garden path to the delivery hatch under the window (a different person every time), while a tech's card comes by post a few seconds later. When you return a customer's card, the same person comes back for it. Carry it to the repair desk, open it, diagnose and fix the card, then return it from the portal to get paid. See [Repair jobs](#repair-jobs).
+- **Repair jobs**: play opens on an empty bench. Take a job on the shop computer's internal portal; someone from the customer's household walks the card up the garden path to the delivery hatch under the window (a different person every time), while a tech's card comes by courier through the trade slot beside the hatch a few seconds later. When you return a customer's card, the same person comes back for it. Carry it to the repair desk, open it, diagnose and fix the card, then return it from the portal to get paid. Every return gets a quality report; techs rate it (working, on time, late costs double) and good repairs build a shared tech reputation that brings a new tech shop into your network every five. See [Repair jobs](#repair-jobs) and [Tech reputation](#tech-reputation).
 - **The neighbourhood and the megacorp**: customers are households on a map. Each starts red with a broken card and turns yellow or green by how satisfied the repair left it (price against their quote, and how many days it took). Enough happy households open the next zone and its customers. Locked zones are turf of the megacorp CSI, which starts gluing its cards' screws shut; soften the glue with the heat gun and suck it off with the suction pen. N shows the map; a wall screen for it is sold in the shop. See [The neighbourhood and the megacorp](#the-neighbourhood-and-the-megacorp).
 - **The view outside and the time of day**: the shop sits at the top of a flower meadow in a cozy alpine valley. A three-bay window in the right wall looks past soft pines and a wooden fence, down to a lake and a village on the far shore, over pine-forested hills to snow-capped mountains and a hazy skyline. The sky follows the shop clock: morning, a western sunset straight out of the window, then a night of stars, moon and lit village windows. Afternoon sun throws a window-shaped patch into the room; at night the room dims and the workshop lamps turn warmer. Leaving through the front door ends the day. See [Day and night](#day-and-night).
 - Rounded, stylized 710 / 2GB DDR3 GPU with rounded fins and larger capacitors/screw heads, retaining its original component hierarchy and 12 separate worn-pad residue meshes. Delivered cards use one of three consistent brand palettes: **Lotac** (teal, cream and orange), **Vsus** (navy and mint), or **CSI** (charcoal, plum and red). Each brand has matching printed retail packaging; components, specifications and repair behaviour are shared.
@@ -52,8 +52,7 @@ Developed and checked with **Godot 4.7.2**, using **GDScript and the Compatibili
 | Interact / pick up | Aim the crosshair and press E (or click); move within reach |
 | Build view | B with empty hands: top-down floor plan for expansions and arranging or stashing equipment; B to leave. See [Build view](#build-view). |
 | Shop computer | E or click on the beige PC by the front wall (screen, cabinet or keyboard). The camera settles on the CRT and the cursor is freed: click tabs and buttons on the screen, or press F1 / F2 / F3 / F4 for the job board, bench, ledger and supply shop. Esc or Tab steps away. Set held parts down first. Sitting down types a quick burst on the clacky keyboard; page keys and stepping away clack too, and every mouse press and release clicks (recorded CC0 sounds, see [asset credits](ASSET_CREDITS.md)). |
-| Fetch a parcel | E or click on the parcel on the delivery hatch counter under the window (empty hands: set parts down and return the tool first). It is carried in both hands: aim at a clear spot on the repair desk (green ring) and press E or click to set it down; Q puts it back on the hatch. |
-| Put up a gift | E or click on a customer's gift tray on the hatch counter: the drawing or card is pinned to the thank-you board on the front wall, a tin of cookies stands on its shelf. |
+| Fetch a parcel | E or click on the parcel on the counter under the window, by the delivery hatch or the trade slot (empty hands: set parts down and return the tool first). It is carried in both hands: aim at a clear spot on the repair desk (green ring) and press E or click to set it down; Q puts it back where you lifted it. |
 | Open the delivery box | E or click on the box on the repair desk; the flaps open and the card slides out of its sleeve into its holder (recorded sounds, see [asset credits](ASSET_CREDITS.md)) |
 | End the day | E or click on the front door (EXIT sign). Set held parts down first. The screen fades and the shop opens again at 09:00 the next day, with you back by the bench. |
 | Return a card | Portal **My bench** tab: **Return card to customer**. The card must be reassembled with its fan cable connected and set down. |
@@ -99,7 +98,8 @@ Play opens in a small, worn workshop with an empty bench and an air blower. **Un
    clock. **Accept** puts the request on your bench. Locked requests list the equipment you need; buy tools and place a test station to unlock them. Requests come from two kinds of client
    (see [Clients, bills and satisfaction](#clients-bills-and-satisfaction)):
    - **Techs** have already diagnosed the card. They describe the symptoms, pay a posted
-     price, and tag the box with the faults they found.
+     price, and tag the box with the faults they found. They want it right and fast; good
+     repairs build your [tech reputation](#tech-reputation).
    - **Customers** are households on the [neighbourhood map](#the-neighbourhood-and-the-megacorp)
      and only leave a note such as "fix it". You diagnose the card and bill them; the board
      shows their quote and when they want it back, and their satisfaction colours their home.
@@ -111,9 +111,12 @@ Play opens in a small, worn workshop with an empty bench and an air blower. **Un
    rattles up as they come through the gate. They ring the counter bell, say what is wrong in
    a speech bubble, set the box on the outer ledge and push it in onto the counter, sigh, and
    head off round the side of the shop. A household that has been before is a regular: the
-   board says who came last time and how that went, and they say hello at the window. A tech's card comes by post: about 2.5 seconds after you accept, the shutter
-   rattles up, a branded retail box slides in onto the counter and the shutter comes back
-   down. Opening and closing have distinct recorded sounds (see [asset credits](ASSET_CREDITS.md)). Carry the box to the repair desk and
+   board says who came last time and how that went, and they say hello at the window. The shutter's opening and closing have distinct recorded sounds (see
+   [asset credits](ASSET_CREDITS.md)). A tech's card comes by courier through the **trade
+   slot**, a flap-covered opening at the foot of the window beside the hatch: about 2.5 seconds
+   after you accept, the branded retail box is left on the roller chute outside, rolls in
+   pushing the flap open, and lands on the counter by the slot. It never waits for the shutter,
+   even while someone is collecting at the hatch. Carry the box to the repair desk and
    set it down on a clear spot (see [Controls](#controls)). Its lid carries the paperwork, handwritten: a tech's fault tag in
    marker (green tag for one fault, yellow tag for two, red card for three or more, signed),
    or a customer's yellow sticky note in ballpoint. One click breaks the seal, opens the hinged lid and lifts the
@@ -133,11 +136,8 @@ Play opens in a small, worn workshop with an empty bench and an air blower. **Un
    retail box, waiting on the hatch counter, and the same person who brought it walks back up
    the path. As they reach the window the box slides out onto the ledge, and they ring, say
    how they found the job and take it. A card still broken gets a grumpy face and a
-   complaint, a three-star job a neutral one, and four or five stars a beaming smile. A
-   delighted customer sometimes hands in a gift first: a tin of cookies, their kid's crayon
-   drawing or a thank-you card. It slides in on a tray beside the box; click it to put it up
-   on the **thank-you board** on the front wall, to the right of the door. A job accepted
-   while someone is collecting waits until the shutter is down again.
+   complaint, a three-star job a neutral one, and four or five stars a beaming smile. A job
+   accepted while someone is collecting waits until the shutter is down again.
 
 The bench holds **one card** at a time (`MAX_QUEUE` in `scripts/repair_jobs.gd`). The
 **job-queue display**, available for $120 in the PC shop, shows each slot with its
@@ -190,9 +190,30 @@ Start with the **$25 exterior fan clean**; it needs only the blower and always r
 ### Clients, bills and satisfaction
 
 Half of all requests come from techs (`TECH_SHARE`). The opening board always starts with one,
-so the first card arrives tagged with its faults, which acts as a soft tutorial. Techs do not
-score the shop yet. A customer request comes from a red household in the shop's zone that has
-no card on the board or bench yet; when none is free, the request goes to a tech instead.
+so the first card arrives tagged with its faults, which acts as a soft tutorial. Techs rate
+the repair, not the bill (see [Tech reputation](#tech-reputation)). A customer request comes
+from a red household in the shop's zone that has no card on the board or bench yet; when none
+is free, the request goes to a tech instead.
+
+Every returned card gets a **quality report**: a list of checks, each passed or failed. For
+now there are two: the card works, and it went back on time (by the end of the day after you
+accepted it). A repair is **good** when every check passes. The report is the foundation for
+later checks (paste, thermals, damage), which will feed into it without changing how clients
+read it.
+
+### Tech reputation
+
+Techs post a fixed price, so the bill does not matter to them; they care about quality. They
+rate each card out of 5: full marks for a working card on time, minus **two** for each day
+late (a customer loses one), and one for a card still broken. Their stars show on the ledger
+but never count toward your customer rating.
+
+Every **good repair** (working and on time) adds one point to a tech reputation pool shared by
+every tech. Other repairs earn nothing (nothing is taken away for now). Two techs send work at
+the start (Ravi and Dana). Every 5 points another tech shop joins the network (Kofi, then Ines,
+then Hal) and posts its first referral on a new job-board slot. Techs never leave. The map's
+side panel and the ledger show the pool, the progress toward the next tech and who is in the
+network.
 
 **Shop clock.** Play time runs at half a shop minute per second (30 shop minutes per real
 minute) from 09:00 on day 1, so the 09:00-21:00 working day takes 24 real minutes. The
@@ -240,8 +261,9 @@ household; when its card goes back, the household turns **green** at a satisfact
 
 The shop's zone starts as **Lakeside Lane** (five households). Locked zones are megacorp turf.
 The map is one continuous low-poly valley, a turf map in the manner of San Andreas: every
-scrap of land is tinted by who holds it (your zones green, CSI turf purple, the CSI campus
-round its tower always theirs), and the next zone flashes red as contested. A zone opens once the zones already open hold either enough
+scrap of land is tinted by who holds it (your zones green, each megacorp's turf in its own
+colour: CSI's is purple, its campus round the tower always theirs), and the next zone is a
+steady red as contested. A zone opens once the zones already open hold either enough
 green households or enough happy ones (yellow or green):
 
 | Zone | Households | Opens at |
@@ -468,10 +490,9 @@ For request-to-owner navigation, see [the task router](../AGENTS.md#task-router)
 | `scenes/test_monitor.tscn`, `scripts/test_monitor.gd` | Editable LCD housing, power button, sound, deterministic pseudo-3D racing display driven by core clock and capped by PCIe link width, link-lost dropouts, VRAM error artifacts and GPU core sensor/clock readout. |
 | `scripts/testing_station.gd` | PCIe fixture interaction, GPU transfer, rocking the seated card (wiggle test), monitor connection, signal cable, fan animation (powered or air-blown), cleanliness-driven fan audio and dry-bearing grind. |
 | `scripts/gpu_bearing.gd`, `shaders/shaft_gunk.gdshader` | Fan sleeve bearing: runtime bearing boss, struts and shaft, hub-sticker peel, rotor pull/refit, shaft gunk wipe, oil drops and the dry/serviced state. |
-| `scenes/shop_interior.tscn`, `scripts/shop_interior.gd` | Imported workshop shell and props, editor-visible layout conversion and cutaway visibility; in play, the right-wall window (wall pieces, frame, glazing, hatch counter) and the clickable front door. |
-| `scripts/delivery_window.gd` | The delivery hatch: roller shutter, recorded opening and closing sounds, and the parcel's arrival onto the counter, carried up by the customer or by post a few seconds after a tech's job is accepted. |
-| `scripts/visitor.gd` | The neighbours at the hatch: rolling a random person per job, dressing them from the low-poly kit in `assets/visitor.glb` (see [visitor authoring](../models/visitor.md)), their faces (sad, happy, neutral, grumpy), the walk up the stepping stones, the speech bubble, handing a parcel or gift over and taking a parcel back, and leaving round the side; lit by the day cycle. |
-| `scripts/thanks_wall.gd` | The thank-you board on the front wall: gift trays from delighted customers (cookies, a kid's drawing, a card), clicking them up onto the board and shelf. |
+| `scenes/shop_interior.tscn`, `scripts/shop_interior.gd` | Imported workshop shell and props, editor-visible layout conversion and cutaway visibility; in play, the right-wall window (wall pieces, frame, glazing, hatch counter, trade slot opening) and the clickable front door. |
+| `scripts/delivery_window.gd` | The delivery hatch: roller shutter, recorded opening and closing sounds, and the parcel's arrival onto the counter, carried up by the customer; the trade slot's chute and flap, through which a tech's parcel rolls in a few seconds after their job is accepted. |
+| `scripts/visitor.gd` | The neighbours at the hatch: rolling a random person per job, dressing them from the low-poly kit in `assets/visitor.glb` (see [visitor authoring](../models/visitor.md)), their faces (sad, happy, neutral, grumpy), the walk up the stepping stones, the speech bubble, handing a parcel over and taking a parcel back, and leaving round the side; lit by the day cycle. |
 | `scripts/outdoor_scenery.gd`, `shaders/scenery.gdshader`, `shaders/water.gdshader`, `shaders/sky_backdrop.gdshader` | The alpine valley view: loads the Blender landscape (`assets/outdoor-scenery.glb`), assigns its materials and day/night lighting; sky dome with skyline, sky, sun, moon, stars and clouds. |
 | `scripts/day_cycle.gd` | Time of day from the shop clock: sky and scenery lighting, the window sunbeam, room dimming at night, and the end-of-day fade to 09:00 the next morning. |
 | `scripts/workbench.gd` | Startup, controller wiring, input arbitration, desk alignment, placement obstacles and jaw motion. |
@@ -489,7 +510,9 @@ For request-to-owner navigation, see [the task router](../AGENTS.md#task-router)
 | `scripts/thermal_camera.gd`, `shaders/thermal_surface.gdshader`, `scenes/thermal_camera.tscn` | Pickup instrument, separate depth-tested thermal world, display, spot readout and fixed palette. |
 | `scripts/gpu_inspection.gd` | Whole-GPU inspection state and exact home-transform restoration. |
 | `scripts/repair_status.gd` | Debug-only repair status rows (job and rolled faults, dust, paste, bearing, assembly, test run) for the Escape-menu overlay. |
-| `scripts/repair_jobs.gd` | Job offers from techs and customers (households), fault-count odds and rolling, megacorp glue rolls, the one-card queue, delivery with box paperwork (through the hatch in play) and unboxing, per-job fault setup, shop clock and next-day rollover, bill of materials recording, customer bills at the labour rate, quotes and satisfaction (price + time, same-day tips), return checks, payment and zone unlocks. |
+| `scripts/repair_jobs.gd` | Job offers from techs and customers (households), fault-count odds and rolling, megacorp glue rolls, the one-card queue, delivery with box paperwork (through the hatch in play) and unboxing, per-job fault setup, shop clock and next-day rollover, bill of materials recording, customer bills at the labour rate, quotes and satisfaction (price + time, same-day tips), return checks, quality reports, tech ratings and reputation, payment, zone unlocks and techs joining. |
+| `scripts/repair_quality.gd` | The quality report every returned card gets: pass/fail checks (working, on time) and whether it was a good repair. New quality checks go here. |
+| `scripts/tech_reputation.gd` | The tech network and the shared tech reputation pool: tech ratings (late costs double), good repairs earning points, and a new tech every five. |
 | `scripts/neighbourhood.gd` | Households, zones and their unlock thresholds, green/yellow/red from satisfaction, picking the next customer, and the megacorp's glue odds. |
 | `scripts/neighbourhood_map.gd`, `scripts/map_display.gd` | The turf map shared by the N overlay and the wall screen (generated low-poly terrain, territory tints and borders); the bought wall screen beside the window. |
 | `scripts/gpu_glue.gd`, `scenes/heat_gun.tscn`, `scenes/suction_pen.tscn` | Megacorp warranty glue over the screws (heat, cool-down, suction, screw guard, recorded loops) and the two native tool scenes (the heat gun on its desk stand, the suction pen in the tool roll). |

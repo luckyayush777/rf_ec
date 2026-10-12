@@ -5,13 +5,22 @@ extends Node3D
 
 ## The right wall's window, in world units (1 unit = 0.2 m): three bays over a counter. Parcels
 ## come in through the hatch in the middle bay's lower part (closed by the roller shutter in
-## `delivery_window.gd`); the rest is glazed and looks out over the mountains.
+## `delivery_window.gd`); the rest is glazed and looks out over the mountains. Techs' parcels
+## come through the trade slot, a flap-covered opening in a low panel at the foot of the front
+## bay, beside the hatch.
 const WALL_X := Vector2(33.0, 33.96)
 const WINDOW_Z := Vector2(-16.0, 2.0)
 const HATCH_Z := Vector2(-10.0, -4.0)
 const SILL_Y := 0.0
 const HATCH_TOP := 2.6
 const TRANSOM_TOP := 3.0
+## The trade slot's opening (z span, top) and the panel it is cut in; sized for the parcel
+## (2.2 wide, 0.7 tall) with room to pass the flap.
+const SLOT_Z := Vector2(-3.4, -0.6)
+const SLOT_TOP := 1.0
+const SLOT_PANEL_TOP := 1.4
+## The panel's depth in the wall, from x0: proud of the glazing like the mullions.
+const SLOT_PANEL_X := Vector2(0.3, 0.62)
 const WINDOW_TOP := 9.2
 const COUNTER_DEPTH := 2.8
 const FRAME_COLOR := Color(0.08, 0.22, 0.24)
@@ -113,12 +122,14 @@ func build_window() -> void:
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.roughness = 0.05
 	glass.metallic_specular = 0.8
-	# Upper glazing across all three bays; lower panes beside the hatch.
+	# Upper glazing across all three bays; lower panes beside the hatch, the front one above the
+	# trade slot's panel.
 	var panes: Array[MeshInstance3D] = [
 		piece(root, "WindowGlass", Vector3(x0 + 0.44, TRANSOM_TOP, WINDOW_Z.x), Vector3(x0 + 0.48, WINDOW_TOP - t, WINDOW_Z.y), glass),
 		piece(root, "LowerGlassBack", Vector3(x0 + 0.44, SILL_Y, WINDOW_Z.x), Vector3(x0 + 0.48, HATCH_TOP, HATCH_Z.x), glass),
-		piece(root, "LowerGlassFront", Vector3(x0 + 0.44, SILL_Y, HATCH_Z.y), Vector3(x0 + 0.48, HATCH_TOP, WINDOW_Z.y), glass)]
+		piece(root, "LowerGlassFront", Vector3(x0 + 0.44, SLOT_PANEL_TOP, HATCH_Z.y), Vector3(x0 + 0.48, HATCH_TOP, WINDOW_Z.y), glass)]
 	for pane in panes: pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	build_trade_slot(root)
 	var label := Label3D.new()
 	label.name = "DeliveriesSign"
 	label.text = "DELIVERIES"
@@ -130,6 +141,35 @@ func build_window() -> void:
 	label.rotation.y = -PI * 0.5
 	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(label)
+
+## The low panel at the foot of the front bay with the trade slot cut through it, a steel trim
+## round the opening and a TRADE sign over it. The flap that covers it is `delivery_window.gd`'s.
+func build_trade_slot(root: Node3D) -> void:
+	var frame := flat(FRAME_COLOR, 0.55)
+	var steel := flat(Color("8f9aa0"), 0.45, 0.6)
+	var inner := WALL_X.x + SLOT_PANEL_X.x
+	var outer := WALL_X.x + SLOT_PANEL_X.y
+	var back := HATCH_Z.y + 0.15
+	var front := WINDOW_Z.y - 0.3
+	piece(root, "TradeSlotPanelBack", Vector3(inner, SILL_Y, back), Vector3(outer, SLOT_PANEL_TOP, SLOT_Z.x), frame)
+	piece(root, "TradeSlotPanelFront", Vector3(inner, SILL_Y, SLOT_Z.y), Vector3(outer, SLOT_PANEL_TOP, front), frame)
+	piece(root, "TradeSlotPanelHead", Vector3(inner, SLOT_TOP, SLOT_Z.x), Vector3(outer, SLOT_PANEL_TOP, SLOT_Z.y), frame)
+	# Steel trim lining the opening, standing just proud of the panel's room face.
+	var lip := 0.08
+	piece(root, "TradeSlotTrim", Vector3(inner - 0.04, SLOT_TOP, SLOT_Z.x - lip), Vector3(outer, SLOT_TOP + lip, SLOT_Z.y + lip), steel)
+	for z in [SLOT_Z.x - lip, SLOT_Z.y]:
+		piece(root, "TradeSlotTrim", Vector3(inner - 0.04, SILL_Y, z), Vector3(outer, SLOT_TOP, z + lip), steel)
+	var plate := Label3D.new()
+	plate.name = "TradeSlotSign"
+	plate.text = "TRADE"
+	plate.font_size = 64
+	plate.pixel_size = 0.0045
+	plate.modulate = Color("e8e2cf")
+	plate.outline_size = 0
+	plate.position = Vector3(inner - 0.02, (SLOT_TOP + lip + SLOT_PANEL_TOP) * 0.5, (SLOT_Z.x + SLOT_Z.y) * 0.5)
+	plate.rotation.y = -PI * 0.5
+	plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(plate)
 
 func piece(parent: Node3D, piece_name: String, from: Vector3, to: Vector3, material: Material) -> MeshInstance3D:
 	return add_block(parent, piece_name, to - from, (from + to) * 0.5, material)

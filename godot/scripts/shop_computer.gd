@@ -12,6 +12,7 @@ const CRT = preload("res://shaders/crt_screen.gdshader")
 const AudioMix = preload("res://scripts/audio_mix.gd")
 const Materials = preload("res://scripts/bill_of_materials.gd")
 const Previews = preload("res://scripts/shop_previews.gd")
+const Quality = preload("res://scripts/repair_quality.gd")
 ## Supply catalog: three product cards per row, each with its turntable shot.
 const CARD_WIDTH := 232
 const SHOT_SIZE := Vector2(214, 125)
@@ -408,7 +409,7 @@ func wrapped(value: String, size: int, width: float, color: Color = PHOSPHOR) ->
 
 func build_board() -> void:
 	content.add_child(text("OPEN REPAIR REQUESTS", 20, BRIGHT, true))
-	content.add_child(text("TECHS PAY THE POSTED PRICE. CUSTOMERS PAY YOUR BILL; HOW HAPPY THEY ARE COLOURS THE MAP (N).", 13, DIM))
+	content.add_child(wrapped("TECHS PAY THE POSTED PRICE AND WANT IT RIGHT AND FAST. CUSTOMERS PAY YOUR BILL; HOW HAPPY THEY ARE COLOURS THE MAP (N).", 13, 700, DIM))
 	for offer in jobs.offers:
 		var tech: bool = jobs.is_tech(offer)
 		var missing: Array = jobs.missing_equipment(offer)
@@ -436,11 +437,10 @@ func build_board() -> void:
 		var pay := text("$%d" % offer.pay if tech else "BILL", 26, BRIGHT, true)
 		pay.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		side.add_child(pay)
-		if not tech:
-			for line in ["QUOTE $%d" % offer.quote, jobs.due_text(offer).to_upper()]:
-				var due := text(line, 13, DIM)
-				due.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				side.add_child(due)
+		for line in (["FIXED PRICE", jobs.due_text(offer).to_upper()] if tech else ["QUOTE $%d" % offer.quote, jobs.due_text(offer).to_upper()]):
+			var due := text(line, 13, DIM)
+			due.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			side.add_child(due)
 		var accept := term_button("LOCKED" if not missing.is_empty() else "BENCH FULL" if jobs.bench_full() else "ACCEPT", 16)
 		accept.disabled = jobs.bench_full() or not missing.is_empty()
 		accept.name = "Accept%d" % offer.id
@@ -457,9 +457,16 @@ func build_bench() -> void:
 		banner.add_child(text(("** JOB #%d RETURNED TO %s - PAID $%d%s **" if result.paid else "!! JOB #%d RETURNED TO %s - NO PAYMENT !!") %
 			([result.id, result.customer.to_upper(), result.amount, " INCL. $%d TIP" % result.tip if result.get("tip", 0) > 0 else ""] if result.paid else
 			[result.id, result.customer.to_upper()]), 16, BRIGHT, true))
-		banner.add_child(wrapped("> " + result.feedback + ("" if result.stars == 0 else "  [SATISFACTION %s %d/5]" % [jobs.stars_text(result.stars), result.stars]), 15, 700))
+		banner.add_child(wrapped("> " + result.feedback + ("" if result.stars == 0 else "  [%s %s %d/5]" % [
+			"TECH RATING" if result.source == "tech" else "SATISFACTION", jobs.stars_text(result.stars), result.stars]), 15, 700))
+		if result.source == "tech":
+			banner.add_child(wrapped(("GOOD REPAIR: +1 TECH REPUTATION." if result.quality.good else
+				"NO TECH REPUTATION: " + ", ".join(Quality.failures(result.quality)).to_upper() + ".") +
+				"  REPUTATION %d" % jobs.techs.points, 14, 700, BRIGHT if result.quality.good else DIM))
 		for zone in result.get("opened", []):
 			banner.add_child(wrapped("WORD GETS AROUND: %s NOW TRUSTS YOUR BENCH. NEW CUSTOMERS ON THE BOARD." % zone.to_upper(), 15, 700, BRIGHT))
+		for tech in result.get("joined", []):
+			banner.add_child(wrapped("WORD GETS AROUND THE TRADE: %s JOINS YOUR NETWORK. A NEW REFERRAL IS ON THE BOARD." % tech.to_upper(), 15, 700, BRIGHT))
 	var job: Dictionary = jobs.active()
 	if job.is_empty():
 		content.add_child(text("BENCH EMPTY. ACCEPT A REQUEST ON THE JOB BOARD.", 16))
@@ -482,6 +489,8 @@ func build_bench() -> void:
 		info.add_child(wrapped("TECH FOUND: " + ", ".join(jobs.fault_labels(job.faults)).to_upper(), 15, width))
 		info.add_child(wrapped("SYMPTOMS: \"%s\"" % job.complaint, 15, width))
 		info.add_child(text("PAYS $%d WHEN THE CARD COMES BACK WORKING" % job.pay, 14, DIM))
+		info.add_child(text("WANTS IT BACK %s" % jobs.due_text(job).to_upper(), 14, DIM))
+		info.add_child(wrapped("EVERY DAY LATE COSTS TWO POINTS. WORKING AND ON TIME IS A GOOD REPAIR: IT BUILDS TECH REPUTATION.", 13, width, DIM))
 	else:
 		info.add_child(wrapped("NOTE: \"%s\"" % job.complaint, 15, width))
 		var place: String = jobs.home_text(job)
@@ -539,6 +548,8 @@ func build_ledger() -> void:
 	var rating: Vector2 = jobs.shop_rating()
 	content.add_child(text("BALANCE  %s     CUSTOMER RATING  %s" % [bench.shop.money_text() if bench.shop != null else "$%d" % jobs.balance,
 		"NONE YET" if rating.y == 0 else "%.1f/5 FROM %d" % [rating.x, rating.y]], 20, BRIGHT, true))
+	content.add_child(text("TECH REPUTATION  %d  -  %d GOOD OF %d TECH CARDS  -  %d TECHS SEND WORK" % [jobs.techs.points,
+		jobs.techs.good, jobs.techs.returned, jobs.techs.joined()], 14, PHOSPHOR))
 	if jobs.ledger.is_empty():
 		content.add_child(text("NO RETURNED JOBS YET.", 16, DIM))
 		return

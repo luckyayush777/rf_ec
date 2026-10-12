@@ -3,16 +3,19 @@ extends Node
 ## box, and payment when a card goes back to its owner. Every card's faults are rolled when the
 ## request is posted (fault_odds() sets how many).
 ## Two kinds of client send cards. A referring tech has already diagnosed it: they describe the
-## symptoms, tag the box with the faults they found, and pay the posted price. Techs do not rate
-## the shop yet. A customer is a household on the neighbourhood map (neighbourhood.gd) and only
-## leaves a note ("fix it"); the shop diagnoses it and bills a diagnosis fee, labour at the
-## shop's rate and the materials used. The customer's satisfaction (`rate`) is their price
-## satisfaction plus their time satisfaction, and it colours their household on the map.
-## A card goes back once it is reassembled and out of hand; nobody pays for a card that is
-## still broken.
+## symptoms, tag the box with the faults they found, and pay the posted price. They rate the
+## repair on its quality alone (`tech_reputation.gd`), and good repairs build the shared tech
+## reputation that brings more techs into the network. A customer is a household on the
+## neighbourhood map (neighbourhood.gd) and only leaves a note ("fix it"); the shop diagnoses
+## it and bills a diagnosis fee, labour at the shop's rate and the materials used. The
+## customer's satisfaction (`rate`) is their price satisfaction plus their time satisfaction,
+## and it colours their household on the map.
+## Every returned card gets a quality report (`repair_quality.gd`). A card goes back once it is
+## reassembled and out of hand; nobody pays for a card that is still broken.
 ## In first-person play a customer's card is walked to the hatch by a member of the household,
 ## rolled at random when the job is accepted (`job.person`), and the same person comes back to
-## collect it, looking as pleased as their rating; delighted ones sometimes bring a gift.
+## collect it, looking as pleased as their rating. A tech's card comes through the trade slot
+## beside the hatch.
 signal changed
 signal notice(text: String)
 
@@ -23,7 +26,8 @@ const Materials = preload("res://scripts/bill_of_materials.gd")
 const Neighbourhood = preload("res://scripts/neighbourhood.gd")
 const AudioMix = preload("res://scripts/audio_mix.gd")
 const Visitor = preload("res://scripts/visitor.gd")
-const ThanksWall = preload("res://scripts/thanks_wall.gd")
+const Quality = preload("res://scripts/repair_quality.gd")
+const TechReputation = preload("res://scripts/tech_reputation.gd")
 ## A cash register rings up every paid return; a tip adds a short happy motif just after it.
 const KACHING = preload("res://assets/sounds/payment_kaching.wav")
 const TIP_SOUND = preload("res://assets/sounds/payment_tip.wav")
@@ -62,8 +66,6 @@ const MODEL := "710 2GB low-profile"
 ## Share of requests referred by techs. The opening board's first request is always one, so
 ## the first card arrives tagged with its faults: the soft tutorial.
 const TECH_SHARE := 0.5
-const TECHS := [["Ravi", "Volt & Solder"], ["Dana", "PixelFix Kiosk"], ["Kofi", "ByteBench"],
-	["Ines", "Circuit Clinic"], ["Hal", "Retro Rescue"]]
 const NOTES := ["fix it", "pls fix", "It's broken. Fix it please!", "doesn't work right. fix?",
 	"My son says it's the graphics card. Can you fix it?", "FIX ASAP!!", "Something is off with it. Thanks",
 	"games are bad now. fix pls", "it's acting up, sort it out?"]
@@ -81,8 +83,8 @@ const DEFAULT_LABOR_RATE := 20
 const LABOR_STEP := 5
 const LABOR_RANGE := Vector2i(10, 150)
 ## Satisfaction is out of 5. Price: every full step of this fraction billed over the quote costs
-## one. Time: a customer expects the card back within this many shop days of accepting it
-## (by the end of the next day); each day later costs one.
+## one. Time: every client expects the card back within this many shop days of accepting it
+## (by the end of the next day); each day later costs a customer one (a tech two).
 const OVERCHARGE_STEP := 0.10
 const EXPECTED_DAYS := 1
 ## A same-day return either earns a tip (this share of the bill, rolled in the range) or raises
@@ -92,8 +94,6 @@ const TIP_SHARE := Vector2(0.1, 0.25)
 const MIN_TIP := 2
 ## How a customer remembers each fault after it was put right.
 const REMEMBERED := {"dust": "clogged fan", "paste": "dried paste", "bearing": "grinding fan", "connector": "flaky connector"}
-## Chance a customer brings a thank-you gift when they collect, by satisfaction.
-const GIFT_CHANCE := {5: 0.7, 4: 0.25}
 
 var bench: Node3D
 var box: Node3D
@@ -117,6 +117,8 @@ var brand_bag: Array[String] = []
 var last_brand := ""
 ## The households the shop works for and how far its influence reaches.
 var neighbourhood := Neighbourhood.new()
+## The techs who refer work and the shop's shared standing with them.
+var techs := TechReputation.new()
 ## Megacorp cards arrive glued shut only in progression play; fixtures opt in per job.
 var megacorp_glue := false
 ## The last customer rolled, so the next one looks different.
@@ -258,13 +260,18 @@ func make_job(faults: Array = [], source := "") -> Dictionary:
 	var job := {"id": next_id, "source": source, "brand": brand, "model": brand + " " + MODEL, "faults": kinds,
 		"state": "offer", "bom": Materials.new(), "accepted_at": -1.0, "unboxed_at": -1.0, "glued": glued, "home": ""}
 	if source == "tech":
-		var tech: Array = TECHS[rng.randi_range(0, TECHS.size() - 1)]
-		job.merge({"customer": "%s @ %s" % tech, "signature": tech[0], "pay": fault_pay, "complaint": " ".join(symptoms)})
+		job.merge({"pay": fault_pay, "complaint": " ".join(symptoms)})
+		refer(job, techs.pick(rng))
 	else:
 		job.merge({"customer": household.get("resident", "Walk-in"), "home": household.get("id", ""), "pay": 0,
 			"complaint": NOTES[rng.randi_range(0, NOTES.size() - 1)], "quote": DIAGNOSIS_FEE + fault_pay}, true)
 	next_id += 1
 	return job
+
+## Makes a tech job `tech`'s referral ([signature, shop] from `TechReputation.NETWORK`).
+static func refer(job: Dictionary, tech: Array) -> void:
+	job.customer = TechReputation.title(tech)
+	job.signature = tech[0]
 
 ## Households with a card on the board or the bench already.
 func busy_homes() -> Array:
@@ -273,9 +280,9 @@ func busy_homes() -> Array:
 		if job.get("home", "") != "": ids.append(job.home)
 	return ids
 
-## Requests the board shows: more as the shop's zone grows.
+## Requests the board shows: more as the shop's zone grows and techs join its network.
 func offer_count() -> int:
-	return OFFER_COUNT + neighbourhood.unlocked - 1
+	return OFFER_COUNT + neighbourhood.unlocked - 1 + techs.extra_slots()
 
 ## Where a customer lives, for the board and bench pages; empty for techs and walk-ins.
 func home_text(job: Dictionary) -> String:
@@ -333,11 +340,11 @@ func accept(id: int) -> bool:
 		if not tech: roll_person(job)
 		box.deliver("JOB #%d  /  %s\n710  /  2GB DDR3\nANTI-STATIC PACKED" % [job.id, job.customer], job.brand,
 			fault_labels(job.faults) if tech else [], "" if tech else job.complaint, job.get("signature", ""))
-		# First-person play receives it through the window hatch; legacy fixtures keep the desk drop.
-		# Customers walk their own card up to it; a tech's comes by post.
+		# First-person play receives it at the window; legacy fixtures keep the desk drop.
+		# Customers walk their own card up to the hatch; a tech's comes through the trade slot.
 		var hatch: Node3D = bench.get("delivery_window")
 		if hatch != null: hatch.receive({} if tech else job.person, "" if tech else speech(job.complaint, regular != ""))
-		notice.emit((("Job #%d accepted. %s's card is in the post to the delivery hatch under the window." if tech else
+		notice.emit((("Job #%d accepted. %s's card is on its way to the trade slot beside the delivery hatch." if tech else
 			"Job #%d accepted. %s is bringing the card up the path to the delivery hatch under the window.") % [job.id, job.customer]
 			if hatch != null else "Job #%d accepted. %s's card is boxed on the repair desk." % [job.id, job.customer])
 			+ ("" if regular == "" else " " + regular))
@@ -376,11 +383,6 @@ func regular_text(job: Dictionary) -> String:
 static func mood_for(paid: bool, stars: int) -> String:
 	if not paid or stars <= 2: return "grumpy"
 	return "neutral" if stars == 3 else "happy"
-
-## A thank-you gift a delighted customer brings, or empty.
-func gift_for(stars: int) -> String:
-	if rng.randf() >= GIFT_CHANCE.get(stars, 0.0): return ""
-	return ThanksWall.KINDS[rng.randi_range(0, ThanksWall.KINDS.size() - 1)]
 
 ## One click opens the box; the card lifts out into the holder carrying its rolled faults.
 func unbox() -> void:
@@ -452,7 +454,8 @@ func return_block() -> String:
 	return ""
 
 ## The courier collects the card. A tech pays the posted price and a customer pays the bill,
-## each only if it works; the customer then rates the shop.
+## each only if it works. The repair's quality report is kept with the result; a customer rates
+## price and time, a tech rates quality and adds good repairs to the shop's tech reputation.
 func return_card() -> Dictionary:
 	var reason := return_block()
 	if reason != "":
@@ -472,11 +475,17 @@ func return_card() -> Dictionary:
 	for kind in left: complaints.append((FAULTS[kind] if FAULTS.has(kind) else UNROLLED[kind]).persists)
 	var said := " and ".join(complaints)
 	var feedback: String = "Works perfectly, thanks!" if paid else said.left(1).to_upper() + said.substr(1) + "."
-	# Techs do not rate the shop (stars 0).
+	var quality := Quality.assess(left, days, EXPECTED_DAYS)
 	var stars := 0
 	var tip := 0
 	var opened: Array[String] = []
-	if not is_tech(job):
+	var joined: Array = []
+	if is_tech(job):
+		var verdict := TechReputation.rate(quality)
+		stars = verdict.stars
+		if paid: feedback = " ".join(verdict.remarks)
+		joined = techs.record(quality)
+	else:
 		var rating := rate(paid, invoice.dollars, job.quote, days, rng)
 		stars = rating.stars
 		tip = rating.tip
@@ -491,7 +500,7 @@ func return_card() -> Dictionary:
 	last_result = {"id": job.id, "source": job.source, "customer": job.customer, "brand": job.brand, "model": job.model,
 		"paid": paid, "amount": amount, "tip": tip, "left": left, "faults": job.faults, "feedback": feedback, "stars": stars,
 		"bill": invoice, "materials": job.bom.lines(), "labor_minutes": labor, "turnaround": turnaround, "days": days,
-		"home": job.get("home", "")}
+		"home": job.get("home", ""), "quality": quality}
 	ledger.push_front(last_result)
 	last_refusal = ""
 	bench.cleaning.end()
@@ -501,19 +510,24 @@ func return_card() -> Dictionary:
 	var collecting := false
 	var hatch: Node3D = bench.get("delivery_window")
 	if hatch != null and not is_tech(job) and not job.get("person", {}).is_empty():
-		var gift := gift_for(stars) if paid else ""
 		var says: String = feedback if paid else "Hm. " + feedback
-		if gift != "": says += " " + ThanksWall.line_for(gift)
-		collecting = hatch.collect(job.person, mood_for(paid, stars), says, job.brand, gift)
-		last_result.gift = gift if collecting else ""
+		collecting = hatch.collect(job.person, mood_for(paid, stars), says, job.brand)
 	var message := "Job #%d returned to %s. %s%s%s%s" % [job.id, job.customer,
 		"Paid $%d." % amount if paid else "They say %s. No payment." % said,
-		" Tipped $%d." % tip if tip > 0 else "", "" if stars == 0 else " Satisfaction %d/5." % stars,
+		" Tipped $%d." % tip if tip > 0 else "",
+		(" Tech rating %d/5%s." % [stars, ", a good repair" if quality.good else ""]) if is_tech(job) else " Satisfaction %d/5." % stars if stars > 0 else "",
 		" %s is coming to the hatch to collect it." % job.person.first if collecting else ""]
 	for zone in opened:
 		message += " Word gets around: %s now trusts your bench, and its households will call. %s is not pleased." % [zone, Neighbourhood.MEGACORP]
 		while offers.size() < offer_count(): offers.append(make_job())
+	# A tech joining the network opens a request slot with their own referral.
+	for tech in joined:
+		message += " Word gets around the trade: %s will send you work too." % TechReputation.title(tech)
+		var referral := make_job([], "tech")
+		refer(referral, tech)
+		offers.append(referral)
 	last_result.opened = opened
+	last_result.joined = joined.map(func(tech): return TechReputation.title(tech))
 	# After the refresh, so the room's status line keeps this news rather than its idle hint.
 	changed.emit()
 	notice.emit(message)
@@ -592,7 +606,7 @@ func shop_rating() -> Vector2:
 	var total := 0
 	var count := 0
 	for entry in ledger:
-		if entry.get("stars", 0) > 0:
+		if entry.source != "tech" and entry.get("stars", 0) > 0:
 			total += entry.stars
 			count += 1
 	return Vector2(total / float(count) if count > 0 else 0.0, count)
@@ -601,14 +615,13 @@ func shop_rating() -> Vector2:
 func value_text(job: Dictionary) -> String:
 	return "$%d" % job.pay if is_tech(job) else "$%d billed" % bill(job).dollars if job.state == "bench" else "billed"
 
-## The shop day by which the customer expects their card back.
+## The shop day by which the client expects their card back.
 func due_day(job: Dictionary) -> int:
 	var accepted: float = job.accepted_at if job.get("accepted_at", -1.0) >= 0.0 else shop_minutes
 	return floori(accepted) / 1440 + 1 + EXPECTED_DAYS
 
-## When the customer expects the card back, from now; empty for techs.
+## When the client expects the card back, from now.
 func due_text(job: Dictionary) -> String:
-	if is_tech(job): return ""
 	var left := due_day(job) - day()
 	if left < 0: return "%d day%s late" % [-left, "" if left == -1 else "s"]
 	if left == 0: return "by end of today"

@@ -1,6 +1,7 @@
 extends SceneTree
 ## Tech referrals and customer jobs: box paperwork (fault tags and notes), the bill of
-## materials, customer bills at the shop's labour rate, ratings and the portal pages.
+## materials, customer bills at the shop's labour rate, quality reports, customer and tech
+## ratings (techs pay double for lateness) and the portal pages.
 var failures: Array[String] = []
 func expect(value: bool, message: String) -> void:
 	if not value:
@@ -66,6 +67,8 @@ func run() -> void:
 	var Jobs = preload("res://scripts/repair_jobs.gd")
 	var Materials = preload("res://scripts/bill_of_materials.gd")
 	var Box = preload("res://scripts/delivery_box.gd")
+	var Quality = preload("res://scripts/repair_quality.gd")
+	var TechRep = preload("res://scripts/tech_reputation.gd")
 	# Pure rules first.
 	expect(Box.tag_color(1) == "green" and Box.tag_color(2) == "yellow" and Box.tag_color(3) == "red" and Box.tag_color(4) == "red",
 		"Tag colours did not follow the fault count")
@@ -168,16 +171,30 @@ func run() -> void:
 		"The customer note read %s" % [texts(box)])
 	await capture_close(bench, "billing-note-close")
 	await capture("billing-note")
-	# A tech pays the posted price and leaves no rating.
+	# A tech pays the posted price and rates the repair's quality: working and same day is a good
+	# repair, full marks and a point of tech reputation, but no customer rating.
 	box.set_paperwork(jobs.fault_labels(tech_job.faults), "", tech_job.signature)
 	await jobs.unbox()
 	await settle(bench)
 	bench.debug_clean_gpu()
 	var before: int = jobs.balance
 	var tech_result: Dictionary = jobs.return_card()
-	expect(tech_result.paid and tech_result.amount == tech_job.pay and jobs.balance == before + tech_job.pay and tech_result.stars == 0,
+	expect(tech_result.paid and tech_result.amount == tech_job.pay and jobs.balance == before + tech_job.pay and tech_result.stars == 5,
 		"The tech job paid %s with stars %s" % [tech_result.get("amount"), tech_result.get("stars")])
-	expect(jobs.shop_rating().y == 0, "A tech rated the shop")
+	expect(tech_result.quality.good and tech_result.quality.fixed and tech_result.quality.late_days == 0 and jobs.techs.points == 1 and jobs.techs.good == 1,
+		"The good tech repair did not earn reputation: %s, %d points" % [tech_result.quality, jobs.techs.points])
+	expect(jobs.shop_rating().y == 0, "A tech's rating counted as a customer rating")
+	# Quality reports: every check has to pass for a good repair. Techs pay double for lateness.
+	var report: Dictionary = Quality.assess([], 2, jobs.EXPECTED_DAYS)
+	expect(report.fixed and report.late_days == 1 and not report.good and not Quality.passed(report, Quality.ON_TIME) and Quality.passed(report, Quality.WORKING),
+		"A day-late working card was assessed %s" % [report])
+	expect(Quality.failures(report) == ["1 day late"] and Quality.passed(report, "not-a-check"), "Failed checks read %s" % [Quality.failures(report)])
+	expect(TechRep.rate(report).stars == 3 and Jobs.rate(true, 50, 50, 2, RandomNumberGenerator.new()).stars == 4,
+		"A day late cost a tech %d and a customer %d stars, not two and one" % [5 - TechRep.rate(report).stars, 5 - Jobs.rate(true, 50, 50, 2, RandomNumberGenerator.new()).stars])
+	expect(TechRep.rate(Quality.assess([], 4, jobs.EXPECTED_DAYS)).stars == 1 and TechRep.rate(Quality.assess(["paste"], 0, jobs.EXPECTED_DAYS)).stars == 1,
+		"Very late or broken tech cards did not bottom out at one star")
+	expect(TechRep.earned(report) == 0 and TechRep.earned(Quality.assess(["dust"], 0, 1)) == 0 and TechRep.earned(Quality.assess([], 1, 1)) == 1,
+		"Only good repairs should earn tech reputation")
 	expect(jobs.kaching_audio.playing and jobs.kaching_audio.bus == &"Payment" and jobs.kaching_audio.stream != null, "Getting paid did not ring the register")
 	await create_timer(jobs.TIP_DELAY + 0.1).timeout
 	expect(not jobs.tip_audio.playing, "A tech with no tip played the tip motif")

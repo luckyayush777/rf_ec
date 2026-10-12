@@ -12,27 +12,29 @@ const GREEN := "green"
 ## stays red.
 const GREEN_AT := 4
 const YELLOW_AT := 3
-## The megacorp is the GPU maker CSI for now.
+## The megacorp is the GPU maker CSI for now. Every locked zone and the campus name the megacorp
+## holding it (`owner`); the map gives each megacorp its own colour.
 const MEGACORP := "CSI"
 ## Zones in unlock order. `homes` are map positions (0..1 across the map area, y down) beside
 ## the map's streets; `needs` opens this zone once the unlocked zones together hold that many
 ## green households, or that many happy (yellow or green) ones. `seeds` claim the land: every
 ## point of the map belongs to the zone (or the CSI campus) with the nearest seed, so the
-## territories tile the map edge to edge. `label` is where the zone's name goes.
+## territories tile the map edge to edge. `label` is where the zone's name goes; `owner` holds it
+## until the shop opens it.
 const ZONES := [
-	{"id": "lakeside", "name": "Lakeside Lane", "needs": {}, "label": Vector2(0.75, 0.935),
+	{"id": "lakeside", "name": "Lakeside Lane", "needs": {}, "label": Vector2(0.75, 0.935), "owner": MEGACORP,
 		"seeds": [Vector2(0.52, 0.8), Vector2(0.4, 0.9), Vector2(0.66, 0.88), Vector2(0.86, 0.86), Vector2(0.52, 0.64)],
 		"homes": [Vector2(0.43, 0.75), Vector2(0.505, 0.762), Vector2(0.6, 0.752), Vector2(0.4, 0.86), Vector2(0.645, 0.86)]},
-	{"id": "oldtown", "name": "Old Town", "needs": {"green": 2, "happy": 3}, "label": Vector2(0.145, 0.95),
+	{"id": "oldtown", "name": "Old Town", "needs": {"green": 2, "happy": 3}, "label": Vector2(0.145, 0.95), "owner": MEGACORP,
 		"seeds": [Vector2(0.15, 0.5), Vector2(0.16, 0.66), Vector2(0.17, 0.84), Vector2(0.26, 0.42)],
 		"homes": [Vector2(0.142, 0.545), Vector2(0.245, 0.545), Vector2(0.06, 0.69), Vector2(0.245, 0.69), Vector2(0.142, 0.815),
 			Vector2(0.06, 0.9)]},
-	{"id": "hillside", "name": "Hillside", "needs": {"green": 5, "happy": 7}, "label": Vector2(0.8, 0.075),
+	{"id": "hillside", "name": "Hillside", "needs": {"green": 5, "happy": 7}, "label": Vector2(0.8, 0.075), "owner": MEGACORP,
 		"seeds": [Vector2(0.8, 0.45), Vector2(0.7, 0.3), Vector2(0.86, 0.22), Vector2(0.58, 0.2), Vector2(0.92, 0.62)],
 		"homes": [Vector2(0.785, 0.525), Vector2(0.855, 0.44), Vector2(0.745, 0.41), Vector2(0.64, 0.285), Vector2(0.8, 0.275),
 			Vector2(0.9, 0.16), Vector2(0.55, 0.22)]}]
 ## The megacorp's own district round its tower: always its turf, never opened by the shop.
-const CAMPUS := {"name": "CSI Campus", "label": Vector2(0.15, 0.035),
+const CAMPUS := {"name": "CSI Campus", "label": Vector2(0.15, 0.035), "owner": MEGACORP,
 	"seeds": [Vector2(0.14, 0.2), Vector2(0.3, 0.2), Vector2(0.05, 0.35), Vector2(0.4, 0.08)]}
 ## `territory_at` for the campus.
 const CAMPUS_TERRITORY := 3
@@ -83,6 +85,17 @@ static func territory_at(point: Vector2) -> int:
 				nearest = distance
 				best = zone
 	return best
+
+## The megacorp holding a territory (zone index or CAMPUS_TERRITORY), whatever the shop has opened.
+static func owner_of(territory: int) -> String:
+	return (CAMPUS if territory == CAMPUS_TERRITORY else ZONES[territory]).owner
+
+## The megacorps holding land the shop has not opened, in zone order.
+func rivals() -> Array[String]:
+	var names: Array[String] = [owner_of(CAMPUS_TERRITORY)]
+	for zone in range(unlocked, ZONES.size()):
+		if not owner_of(zone) in names: names.append(owner_of(zone))
+	return names
 
 ## Households in the shop's zone of influence.
 func reachable() -> Array[Dictionary]:

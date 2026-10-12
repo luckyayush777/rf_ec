@@ -38,7 +38,7 @@ static func job(jobs: Node) -> Dictionary:
 	if active.is_empty(): return row("Job", INFO, "No card on the bench · balance $%d" % jobs.balance)
 	return row("Job", INFO, "#%d %s (%s) · %s · faults: %s · %s%s" % [active.id, active.customer, active.source,
 		"in the box" if active.state == "boxed" else "on the bench", ", ".join(active.faults), jobs.value_text(active),
-		"" if jobs.is_tech(active) else " · quote $%d · %s" % [active.quote, jobs.due_text(active)]])
+		" · %s" % jobs.due_text(active) if jobs.is_tech(active) else " · quote $%d · %s" % [active.quote, jobs.due_text(active)]])
 
 static func row(label: String, state: String, detail: String) -> Dictionary:
 	return {"label": label, "state": state, "detail": detail}

@@ -2,12 +2,13 @@ extends Control
 ## The neighbourhood map, a turf map in the manner of San Andreas: one continuous low-poly
 ## valley (faceted, hill-shaded terrain, the lake, a river, roads, streets of houses, forest and
 ## farmland) with every scrap of land tinted by who holds it. Territories tile the map edge to
-## edge (`Neighbourhood.territory_at`): the shop's zones green, megacorp turf purple, and the
-## next zone flashing as contested. Households are small houses, red while their card is
-## broken, then yellow or green by how happy the repair left them. Drawn for a 960 x 540
-## design and scaled to fit, so the same control serves the N overlay and the wall screen
-## (map_display.gd). The land warms from a dull grey wash as more of the shop's households
-## turn happy.
+## edge (`Neighbourhood.territory_at`): the shop's zones green, each megacorp's turf in its own
+## colour (`MEGACORP_COLORS`), and the next zone red as contested. Households are small houses,
+## red while their card is broken, then yellow or green by how happy the repair left them. The
+## side panel tallies the zones and the shop's tech reputation (`tech_reputation.gd`). Drawn
+## for a 960 x 540 design and scaled to fit, so the same control serves the N overlay and the
+## wall screen (map_display.gd). The land warms from a dull grey wash as more of the shop's
+## households turn happy.
 const Neighbourhood = preload("res://scripts/neighbourhood.gd")
 const DESIGN := Vector2(960, 540)
 const MAP_RECT := Rect2(18, 58, 600, 464)
@@ -19,15 +20,20 @@ const MUTED := Color("#8fa0a6")
 const SHOP := Color("#3fc1ae")
 const STATE_COLORS := {"red": Color("#e0503f"), "yellow": Color("#efbf34"), "green": Color("#5cc86a")}
 const LOCKED_HOME := Color("#9a86a0")
-## Territory tints (alpha over the land) and their border lines.
+## Territory tints (alpha over the land) and their border lines. The shop's turf is green.
 const OUR_TURF := Color("#2fcf62", 0.22)
 const OUR_LINE := Color("#b4f5c4")
-const CSI_TURF := Color("#8e2fa6", 0.38)
-## Contested turf (the next zone to open) flashes this, as gang wars do.
-const WAR_TURF := Color("#ff4d3d", 0.32)
-const CAMPUS_TURF := Color("#6a1f80", 0.55)
-const CSI_LINE := Color("#e19ae8")
-const TURF_TEXT := Color("#f0b8f4")
+## Each megacorp's colours: `turf` over its zones, `campus` over its home district, `line` for
+## its borders and tower, `text` for its labels, `tower`/`shade` for the tower's faces.
+const MEGACORP_COLORS := {
+	"CSI": {"turf": Color("#8e2fa6", 0.38), "campus": Color("#6a1f80", 0.55), "line": Color("#e19ae8"),
+		"text": Color("#f0b8f4"), "tower": Color("#5c2a6d"), "shade": Color("#3a1846"), "foot": Color("#4a2357")}}
+## Contested turf (the next zone to open) is red, whoever holds it.
+const WAR_TURF := Color("#ff1f1f", 0.5)
+const WAR_LINE := Color("#ff6b5e")
+const WAR_TEXT := Color("#ffb3aa")
+## Tech reputation in the panel.
+const TECH_COLOR := Color("#6cc4ff")
 ## Grey laid over the land while few households are happy.
 const DULL_WASH := Color("#40443f")
 ## Terrain palette before hill shading.
@@ -101,8 +107,8 @@ const RELIEF := 140.0
 const SUN := Vector3(-0.45, -0.55, 0.7)
 const SNOW_LINE := 0.86
 const ROCK_LINE := 0.66
-## Seconds per flash of contested turf.
-const PULSE_TIME := 1.4
+## Seconds between redraws while on screen, for the clock in the title.
+const CLOCK_REDRAW := 1.0
 
 ## Built once and shared by every map: terrain and feature triangles (design pixels from the map
 ## corner), territory triangles and border segments, road and river polylines.
@@ -123,12 +129,19 @@ func configure(repair_jobs: Node) -> void:
 	resized.connect(queue_redraw)
 	queue_redraw()
 
-## Contested turf flashes while the map is on screen.
+## The title's clock keeps time while the map is on screen; everything else redraws on change.
 func _process(delta: float) -> void:
 	redraw_wait -= delta
-	if redraw_wait > 0.0 or jobs == null or not is_visible_in_tree() or jobs.neighbourhood.next_unlock().is_empty(): return
-	redraw_wait = 1.0 / 20.0
+	if redraw_wait > 0.0 or jobs == null or not is_visible_in_tree(): return
+	redraw_wait = CLOCK_REDRAW
 	queue_redraw()
+
+static func colors_of(megacorp: String) -> Dictionary:
+	return MEGACORP_COLORS.get(megacorp, MEGACORP_COLORS[Neighbourhood.MEGACORP])
+
+## The colours a territory's labels, borders and panel row use.
+static func owner_colors(territory: int) -> Dictionary:
+	return colors_of(Neighbourhood.owner_of(territory))
 
 ## Design space (960 x 540) to this control's pixels.
 func p(point: Vector2) -> Vector2:
@@ -168,10 +181,12 @@ func _draw() -> void:
 	draw_map(area)
 	draw_panel(area)
 
-## Territory index (zone, or the campus) to its tint for the shop's current reach.
-func turf_color(territory: int, area: Neighbourhood) -> Color:
-	if territory == Neighbourhood.CAMPUS_TERRITORY: return CAMPUS_TURF
-	return OUR_TURF if territory < area.unlocked else CSI_TURF
+## Territory index (zone, or the campus) to its tint for the shop's current reach: green for the
+## shop's, red for the contested zone, otherwise its megacorp's colour.
+static func turf_color(territory: int, area: Neighbourhood) -> Color:
+	if territory == Neighbourhood.CAMPUS_TERRITORY: return owner_colors(territory).campus
+	if territory < area.unlocked: return OUR_TURF
+	return WAR_TURF if territory == area.unlocked else owner_colors(territory).turf
 
 func draw_map(area: Neighbourhood) -> void:
 	var land := geography_data()
@@ -189,29 +204,29 @@ func draw_map(area: Neighbourhood) -> void:
 	var reach := area.reachable().size()
 	var warmth := 0.0 if reach == 0 else float(counts.happy) / reach
 	draw_rect(Rect2(Vector2.ZERO, MAP_RECT.size), Color(DULL_WASH, 0.32 * (1.0 - warmth)))
-	# Turf: every scrap of land tinted by who holds it, the next zone flashing as contested.
+	# Turf: every scrap of land tinted by who holds it, the next zone red as contested.
 	var contested := area.unlocked if area.unlocked < Neighbourhood.ZONES.size() else -1
-	var flash := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU / PULSE_TIME)
 	for territory in range(land.turf_points.size()):
 		var points: PackedVector2Array = land.turf_points[territory]
 		var colors := PackedColorArray()
 		colors.resize(points.size())
 		colors.fill(turf_color(territory, area))
 		RenderingServer.canvas_item_add_triangle_array(item, land.turf_indices[territory], points, colors)
-		if territory == contested:
-			colors.fill(Color(WAR_TURF, WAR_TURF.a * flash))
-			RenderingServer.canvas_item_add_triangle_array(item, land.turf_indices[territory], points, colors)
 	for pair in land.borders:
 		var sides: Array = pair.split("-")
 		var ours := [int(sides[0]) < area.unlocked, int(sides[1]) < area.unlocked]
 		var segments: PackedVector2Array = land.borders[pair]
 		if ours[0] and ours[1]: draw_multiline(segments, Color(1, 1, 1, 0.3), 1.0, true)
+		elif contested >= 0 and str(contested) in sides and (ours[0] or ours[1]):
+			# The front line with the contested zone.
+			draw_multiline(segments, Color(0.08, 0.02, 0.02, 0.55), 4.0, true)
+			draw_multiline(segments, WAR_LINE, 2.0, true)
 		elif ours[0] or ours[1]:
 			draw_multiline(segments, Color(0.02, 0.08, 0.04, 0.55), 4.0, true)
 			draw_multiline(segments, OUR_LINE, 2.0, true)
-		else: draw_multiline(segments, Color(CSI_LINE, 0.75), 1.4, true)
-		if contested >= 0 and str(contested) in sides and (ours[0] or ours[1]):
-			draw_multiline(segments, Color(1, 1, 1, 0.75 * flash), 2.0, true)
+		else:
+			var held := int(sides[0]) if int(sides[0]) != contested else int(sides[1])
+			draw_multiline(segments, Color(owner_colors(held).line, 0.75), 1.4, true)
 	var busy: Array = jobs.busy_homes()
 	for entry in area.homes:
 		var ours: bool = entry.zone < area.unlocked
@@ -280,19 +295,20 @@ func draw_shop(at: Vector2) -> void:
 	draw_colored_polygon(PackedVector2Array([at + Vector2(-6.5, -2.5), at + Vector2(0, -8), at + Vector2(6.5, -2.5)]), Color("#0e171c"))
 	draw_rect(Rect2(at + Vector2(-3, -1.5), Vector2(6, 2)), SHOP)
 
-## The megacorp's tower, drawn standing up off the map.
+## The megacorp's tower in its colours, drawn standing up off the map.
 func draw_tower(at: Vector2) -> void:
+	var colors := owner_colors(Neighbourhood.CAMPUS_TERRITORY)
 	var foot := Rect2(at + Vector2(-9, -2), Vector2(18, 10))
 	draw_rect(Rect2(foot.position + Vector2(3, 3), foot.size), Color(0, 0, 0, 0.35))
-	draw_rect(foot, Color("#4a2357"))
+	draw_rect(foot, colors.foot)
 	var face := Rect2(at + Vector2(-7, -34), Vector2(14, 38))
 	draw_colored_polygon(PackedVector2Array([face.position + Vector2(face.size.x, 0), face.position + Vector2(face.size.x + 5, 4),
-		face.end + Vector2(5, 0), face.end]), Color("#3a1846"))
-	draw_rect(face, Color("#5c2a6d"))
-	draw_rect(face, CSI_LINE, false, 1.0)
+		face.end + Vector2(5, 0), face.end]), colors.shade)
+	draw_rect(face, colors.tower)
+	draw_rect(face, colors.line, false, 1.0)
 	for row in range(5):
 		for column in range(2):
-			draw_rect(Rect2(face.position + Vector2(2.5 + column * 5.5, 3 + row * 6.5), Vector2(3.5, 3.5)), Color(CSI_LINE, 0.8))
+			draw_rect(Rect2(face.position + Vector2(2.5 + column * 5.5, 3 + row * 6.5), Vector2(3.5, 3.5)), Color(colors.line, 0.8))
 
 func draw_labels(area: Neighbourhood) -> void:
 	for zone in range(Neighbourhood.ZONES.size()):
@@ -301,10 +317,12 @@ func draw_labels(area: Neighbourhood) -> void:
 		var at := design(Neighbourhood.ZONES[zone].label)
 		if ours: label(at + Vector2(-100, 0), title, 13, INK)
 		else:
-			label(at + Vector2(-100, 0), title, 13, TURF_TEXT)
-			label(at + Vector2(-100, 13), "%s TURF" % Neighbourhood.MEGACORP + ("  ·  CONTESTED" if zone == area.unlocked else ""), 9, TURF_TEXT)
-	label(design(Neighbourhood.CAMPUS.label) + Vector2(-100, 0), Neighbourhood.CAMPUS.name.to_upper(), 12, TURF_TEXT)
-	label(design(Neighbourhood.MEGACORP_AT) + Vector2(-100, 22), Neighbourhood.MEGACORP + " HQ", 11, TURF_TEXT)
+			var tint: Color = WAR_TEXT if zone == area.unlocked else owner_colors(zone).text
+			label(at + Vector2(-100, 0), title, 13, tint)
+			label(at + Vector2(-100, 13), "%s TURF" % Neighbourhood.owner_of(zone) + ("  ·  CONTESTED" if zone == area.unlocked else ""), 9, tint)
+	var campus_text: Color = owner_colors(Neighbourhood.CAMPUS_TERRITORY).text
+	label(design(Neighbourhood.CAMPUS.label) + Vector2(-100, 0), Neighbourhood.CAMPUS.name.to_upper(), 12, campus_text)
+	label(design(Neighbourhood.MEGACORP_AT) + Vector2(-100, 22), Neighbourhood.CAMPUS.owner + " HQ", 11, campus_text)
 	label(design(Neighbourhood.SHOP_AT) + Vector2(-100, 21), "YOUR BENCH", 11, SHOP)
 	label(design(LAKE_CENTRE) + Vector2(-100, 4), LAKE_NAME, 11, Color("#d7f0f8"))
 
@@ -325,8 +343,9 @@ func draw_panel(area: Neighbourhood) -> void:
 	for zone in range(Neighbourhood.ZONES.size()):
 		var name: String = Neighbourhood.ZONES[zone].name
 		if zone >= area.unlocked:
-			text(Vector2(x, y), name, 14, TURF_TEXT)
-			text(Vector2(x + 150, y), "%s turf" % Neighbourhood.MEGACORP, 13, TURF_TEXT)
+			var tint: Color = WAR_TEXT if zone == area.unlocked else owner_colors(zone).text
+			text(Vector2(x, y), name, 14, tint)
+			text(Vector2(x + 150, y), "contested" if zone == area.unlocked else "%s turf" % Neighbourhood.owner_of(zone), 13, tint)
 			y += 24
 			continue
 		var counts := area.zone_tally(zone)
@@ -349,24 +368,48 @@ func draw_panel(area: Neighbourhood) -> void:
 		text(Vector2(x, y), "or", 12, MUTED)
 		y += 18
 		y = progress(x, y, "Happy homes (yellow or green)", next.happy, next.need_happy, STATE_COLORS.yellow)
-	y += 10
+	y = draw_tech_reputation(x, y + 6)
+	y += 4
 	text(Vector2(x, y), "HOW HOMES TURN", 13, MUTED)
-	y += 20
+	y += 19
 	for entry in [["red", "Broken card, or an unhappy repair"], ["yellow", "Fixed, satisfaction 3 of 5"],
 			["green", "Fixed, satisfaction 4 or 5 of 5"]]:
 		draw_circle(p(Vector2(x + 6, y - 5)), 5.0 * scale_factor, STATE_COLORS[entry[0]])
 		text(Vector2(x + 18, y), entry[1], 12, INK, PANEL.size.x - 40)
-		y += 19
+		y += 18
 	y += 4
+	# Your turf, each rival megacorp's, and the contested zone.
+	var swatches := [[Color(OUR_TURF, 0.9), "Your turf"]]
+	for megacorp in area.rivals(): swatches.append([Color(colors_of(megacorp).turf, 0.9), "%s turf" % megacorp])
+	if area.unlocked < Neighbourhood.ZONES.size(): swatches.append([Color(WAR_TURF, 0.9), "Contested"])
 	var swatch_x := x
-	for entry in [[Color(OUR_TURF, 0.9), "Your turf"], [Color(CSI_TURF, 0.9), "%s turf" % Neighbourhood.MEGACORP], [Color(WAR_TURF, 0.9), "Contested"]]:
+	for entry in swatches:
 		draw_rect(Rect2(p(Vector2(swatch_x, y - 10)), Vector2(12, 12) * scale_factor), entry[0])
 		text(Vector2(swatch_x + 17, y), entry[1], 12, INK)
 		swatch_x += 92.0
-	y += 22
+	y += 20
 	var chance := minf(1.0, Neighbourhood.GLUE_CHANCE + Neighbourhood.GLUE_CHANCE_PER_ZONE * (area.unlocked - 1))
 	text(Vector2(x, y), "%s glues %d%% of its cards shut%s." % [Neighbourhood.MEGACORP, roundi(chance * 100),
-		", every screw" if area.unlocked >= Neighbourhood.GLUE_ALL_ZONES else ", fan screws"], 12, TURF_TEXT, PANEL.size.x - 32)
+		", every screw" if area.unlocked >= Neighbourhood.GLUE_ALL_ZONES else ", fan screws"], 12, colors_of(Neighbourhood.MEGACORP).text, PANEL.size.x - 32)
+
+## The shop's standing with the referring techs: the shared pool, what it takes to bring the
+## next tech in, and who is in the network. Returns the next free line.
+func draw_tech_reputation(x: float, y: float) -> float:
+	var techs: RefCounted = jobs.techs
+	text(Vector2(x, y), "TECH REPUTATION", 15, INK)
+	var score := str(techs.points)
+	text(Vector2(x, y), score, 15, TECH_COLOR, PANEL.size.x - 32, HORIZONTAL_ALIGNMENT_RIGHT)
+	y += 22
+	var next: Dictionary = techs.next_unlock()
+	if next.is_empty():
+		text(Vector2(x, y), "Every tech in the valley sends you work.", 12, TECH_COLOR, PANEL.size.x - 32)
+		y += 18
+	else:
+		y = progress(x, y, "Good repairs to bring in %s" % next.signature, next.have, next.need, TECH_COLOR)
+	var names: Array = techs.network().map(func(tech): return tech[0])
+	text(Vector2(x, y), "Network: %s" % ", ".join(names), 11, MUTED, PANEL.size.x - 32)
+	text(Vector2(x, y + 15), "Good = working and on time. Late costs double.", 11, MUTED, PANEL.size.x - 32)
+	return y + 34
 
 func progress(x: float, y: float, title: String, have: int, need: int, color: Color) -> float:
 	text(Vector2(x, y), "%s  %d / %d" % [title, mini(have, need), need], 12, INK, PANEL.size.x - 32)

@@ -11,7 +11,6 @@ const RepairJobs = preload("res://scripts/repair_jobs.gd")
 const Connector = preload("res://scripts/gpu_connector.gd")
 const GpuStyle = preload("res://scripts/gpu_style.gd")
 const DeliveryWindow = preload("res://scripts/delivery_window.gd")
-const ThanksWall = preload("res://scripts/thanks_wall.gd")
 const DayCycle = preload("res://scripts/day_cycle.gd")
 const OutdoorScenery = preload("res://scripts/outdoor_scenery.gd")
 const ShopInventory = preload("res://scripts/shop_inventory.gd")
@@ -81,8 +80,6 @@ var status_elapsed := 0.0
 var focus_return: Node3D
 ## First-person play only: the parcel hatch, the mountain view and the time of day.
 var delivery_window: Node3D
-## First-person play only: the thank-you board for customers' gifts.
-var thanks_wall: Node3D
 var scenery: Node3D
 var day_cycle: Node
 ## The authored desk spot of the delivery box: the reference for parking empty packaging.
@@ -214,11 +211,6 @@ func _ready() -> void:
 		scenery = OutdoorScenery.new()
 		scenery.name = "OutdoorScenery"
 		add_child(scenery)
-		thanks_wall = ThanksWall.new()
-		thanks_wall.name = "ThanksWall"
-		add_child(thanks_wall)
-		thanks_wall.configure(self)
-		thanks_wall.notice.connect(hud.set_status)
 		delivery_window = DeliveryWindow.new()
 		delivery_window.name = "DeliveryWindow"
 		add_child(delivery_window)
@@ -458,8 +450,9 @@ func refresh_ui() -> void:
 		hud.set_status("Unboxing the card..." if jobs.busy else
 			("Start with a blower-only cleaning job on the PC. F4 opens the tool and equipment shop." if progression_enabled else "No card on the bench. Take a repair job on the shop computer by the front wall.") if jobs.active().is_empty() else
 			"%s is walking the card up the garden path to the delivery hatch under the window." % customer if delivery_box.location == "outside" and delivery_window.visitor_coming() else
-			"%s's parcel is in the post. Listen for the shutter on the delivery hatch under the window." % customer if delivery_box.location == "outside" else
-			"%s's parcel is on the delivery hatch counter under the window. Click it to carry it to the repair desk." % customer if delivery_box.location == "sill" else
+			"%s's parcel is on its way by courier. It comes in through the trade slot beside the delivery hatch." % customer if delivery_box.location == "outside" else
+			"%s's parcel is on the counter by the %s under the window. Click it to carry it to the repair desk." % [customer,
+				"trade slot" if jobs.is_tech(jobs.active()) else "delivery hatch"] if delivery_box.location == "sill" else
 			"Carry the parcel to the repair desk, aim at a clear spot and press E or click to set it down. Q puts it back on the hatch." if delivery_box.location == "held" else
 			"%s's card has arrived. Click the box on the repair desk to open it; %s." % [customer,
 				"the tech's tag on the lid lists the faults they found" if jobs.is_tech(jobs.active()) else "the customer left a note on the lid"])
@@ -580,7 +573,6 @@ func activate(screen_position: Vector2, pickup_with_tool: bool = false) -> void:
 		"computer": use_computer()
 		"delivery_box": jobs.unbox()
 		"parcel": pick_up_parcel()
-		"gift": thanks_wall.pin(hit.target)
 		"empty_box": pick_up_empty_box()
 		"exit_door": end_day()
 		"sealed_box": hud.set_status("The thermal camera is still sealed in its box. It stays packed for now.")
@@ -655,14 +647,15 @@ func set_down_parcel(point: Vector3) -> bool:
 		refresh_ui())
 	return true
 
-## Q while carrying: a parcel goes back onto the hatch counter, the empty box where it was lifted.
+## Q while carrying: a parcel goes back onto the counter where it was lifted (by the hatch or the
+## trade slot), the empty box where it was lifted.
 func return_parcel() -> void:
 	if not carrying_parcel() or delivery_box.moving: return
 	if delivery_box.parked:
 		delivery_box.set_down(self, delivery_box.pickup_pose, "aside").connect(refresh_ui)
 		return
 	if delivery_window == null: return
-	delivery_box.set_down(self, delivery_window.sill_transform(), "sill").connect(refresh_ui)
+	delivery_box.set_down(self, delivery_box.pickup_pose, "sill").connect(refresh_ui)
 
 func set_down_parcel_at_aim(center: Vector2) -> void:
 	if carrying_empty_box():

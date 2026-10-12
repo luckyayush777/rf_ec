@@ -3,14 +3,15 @@ extends Node3D
 ## A customer brings their own card: a member of their household (`visitor.gd`) comes through the
 ## yard gate with the parcel, the roller shutter rattles up as they walk the garden path, they
 ## ring the counter bell, say what is wrong, set the parcel on the outer ledge and push it in,
-## and the shutter comes back down as they go. A tech's card comes by post a moment after
-## accepting: the shutter opens and the parcel slides in on its own.
+## and the shutter comes back down as they go. A tech's card comes by courier a moment after
+## accepting, through the trade slot beside the hatch: it is left on the roller chute outside
+## and rolls in, pushing the slot's flap, onto the counter. The slot never waits for the shutter.
 ## When a customer's card goes back, the same person comes to collect it: a packed carton waits
 ## on the counter, slides out onto the ledge as they arrive, and they say how they feel, take it
-## and go. A delighted customer hands a thank-you gift in first (`thanks_wall.gd`). A delivery
-## accepted while someone is collecting waits until the shutter is down again.
-## The wall, frame and counter belong to `shop_interior.gd`; this node owns the moving shutter,
-## the outer ledge and its bell, and the visits.
+## and go. A customer's delivery accepted while someone is collecting waits until the shutter is
+## down again.
+## The wall, frame, counter and slot opening belong to `shop_interior.gd`; this node owns the
+## moving shutter, the outer ledge and its bell, the slot's flap and chute, and the visits.
 signal arrived
 
 const Room = preload("res://scripts/shop_interior.gd")
@@ -20,8 +21,13 @@ const GpuStyle = preload("res://scripts/gpu_style.gd")
 const SHUTTER_OPEN = preload("res://assets/sounds/shutter_open.wav")
 const SHUTTER_CLOSE = preload("res://assets/sounds/shutter_close.wav")
 const BELL = preload("res://assets/sounds/counter_bell.wav")
-## Seconds from accepting a tech's job until the posted parcel is at the shutter.
+## Seconds from accepting a tech's job until the courier's parcel is on the slot's chute.
 const ARRIVAL_DELAY := 2.5
+## The courier's parcel rests on the chute this long, then rolls in through the slot.
+const CHUTE_REST := 0.35
+const SLOT_ROLL_TIME := 1.1
+## How far the slot's flap swings in as the parcel pushes through.
+const FLAP_OPEN := deg_to_rad(75.0)
 const SHUTTER_TIME := 0.9
 const SLIDE_TIME := 0.75
 const SLAT_HEIGHT := 0.26
@@ -30,10 +36,8 @@ const SHUTTER_X := 34.08
 const OUTSIDE_X := 37.0
 ## The counter bell on the outer ledge, beside the parcel's spot.
 const BELL_SPOT := Vector3(37.7, 0.0, -4.75)
-## Along the counter (z) from the hatch middle: the carton waiting to go back, and where a gift
-## tray comes to rest beside it.
+## Along the counter (z) from the hatch middle: the carton waiting to go back.
 const CARTON_SHIFT := -1.4
-const GIFT_SHIFT := 1.7
 
 ## Shortened by tests that are not about the arrival itself; walking neighbours hurry by the
 ## same factor.
@@ -43,15 +47,14 @@ var bench: Node3D
 ## The neighbour bringing the current card, and the one collecting a returned card.
 var visitor: Node3D
 var collector: Node3D
-## The carton going back and the gift tray coming in, while someone is collecting.
+## The carton going back, while someone is collecting.
 var carton: Node3D
-var gift: Node3D
-## Deliveries: "", "queued" (behind a collection), "waiting" (parcel in the post), "opening"
-## (for the post), "walking" (customer on the path; the shutter rolls up meanwhile), "handing"
-## (customer at the ledge), "sliding", "closing".
+## Deliveries: "", "queued" (a customer behind a collection), "waiting" (a tech's parcel with
+## the courier), "posting" (rolling in through the trade slot), "walking" (customer on the path;
+## the shutter rolls up meanwhile), "handing" (customer at the ledge), "sliding", "closing".
 var state := ""
-## Collections: "", "walking", "gift" (a gift sliding in), "offering" (the carton sliding out),
-## "waiting" (carton on the ledge), "closing".
+## Collections: "", "walking", "offering" (the carton sliding out), "waiting" (carton on the
+## ledge), "closing".
 var pickup := ""
 var queued := {}
 var waited := 0.0
@@ -62,6 +65,9 @@ var audio: AudioStreamPlayer
 var bell_audio: AudioStreamPlayer
 var muted := false
 var motion: Tween
+## The trade slot's flap, hinged along the opening's top on the outside, and its own motion.
+var flap: Node3D
+var slot_motion: Tween
 
 func configure(world: Node3D, parcel: Node3D) -> void:
 	bench = world
@@ -98,6 +104,7 @@ func configure(world: Node3D, parcel: Node3D) -> void:
 	ledge.position = Vector3((Room.WALL_X.y + OUTSIDE_X + 1.4) * 0.5, Room.SILL_Y - 0.15, middle)
 	add_child(ledge)
 	build_bell()
+	build_trade_slot(steel, dark)
 	audio = AudioStreamPlayer.new()
 	audio.name = "ShutterSound"
 	audio.stream = SHUTTER_OPEN
@@ -111,6 +118,55 @@ func configure(world: Node3D, parcel: Node3D) -> void:
 	bell_audio.bus = AudioMix.COUNTER_BELL
 	add_child(bell_audio)
 	set_opening(0.0)
+
+## The trade slot's moving and outdoor parts: a roller chute outside where the courier leaves
+## the parcel, and the steel flap hanging over the opening.
+func build_trade_slot(steel: Material, dark: Material) -> void:
+	var middle := (Room.SLOT_Z.x + Room.SLOT_Z.y) * 0.5
+	var width := Room.SLOT_Z.y - Room.SLOT_Z.x + 0.2
+	var start := Room.WALL_X.x + Room.SLOT_PANEL_X.y
+	var end := OUTSIDE_X + 1.4
+	var chute := Node3D.new()
+	chute.name = "TradeChute"
+	add_child(chute)
+	add_box(chute, "ChuteTray", Vector3(end - start, 0.1, width), Vector3((start + end) * 0.5, Room.SILL_Y - 0.22, middle), dark)
+	for z in [middle - width * 0.5, middle + width * 0.5]:
+		add_box(chute, "ChuteRail", Vector3(end - start, 0.36, 0.08), Vector3((start + end) * 0.5, Room.SILL_Y - 0.02, z), steel)
+	# Rollers, their tops level with the counter so the parcel rolls straight in.
+	var roller_mesh := CylinderMesh.new()
+	roller_mesh.top_radius = 0.08
+	roller_mesh.bottom_radius = 0.08
+	roller_mesh.height = width - 0.1
+	roller_mesh.radial_segments = 10
+	roller_mesh.rings = 1
+	roller_mesh.material = steel
+	var x := start + 0.3
+	while x < end - 0.15:
+		var roller := MeshInstance3D.new()
+		roller.name = "ChuteRoller"
+		roller.mesh = roller_mesh
+		roller.position = Vector3(x, Room.SILL_Y - 0.08, middle)
+		roller.rotation.x = PI * 0.5
+		chute.add_child(roller)
+		x += 0.45
+	flap = Node3D.new()
+	flap.name = "TradeSlotFlap"
+	flap.position = Vector3(start + 0.04, Room.SLOT_TOP, middle)
+	add_child(flap)
+	var height := Room.SLOT_TOP - Room.SILL_Y - 0.04
+	add_box(flap, "FlapPlate", Vector3(0.04, height, Room.SLOT_Z.y - Room.SLOT_Z.x - 0.06), Vector3(0, -height * 0.5, 0), steel)
+	add_box(flap, "FlapHinge", Vector3(0.08, 0.08, Room.SLOT_Z.y - Room.SLOT_Z.x), Vector3.ZERO, dark)
+
+func add_box(parent: Node3D, piece_name: String, size: Vector3, at: Vector3, material: Material) -> MeshInstance3D:
+	var piece := MeshInstance3D.new()
+	piece.name = piece_name
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = material
+	piece.mesh = mesh
+	piece.position = at
+	parent.add_child(piece)
+	return piece
 
 ## A brass service bell on a dark base.
 func build_bell() -> void:
@@ -175,22 +231,36 @@ func counter_transform(shift: float) -> Transform3D:
 	at.origin.z += shift
 	return at
 
+## Where a tech's parcel lands on the counter, inside the trade slot.
+func slot_transform() -> Transform3D:
+	return counter_transform((Room.SLOT_Z.x + Room.SLOT_Z.y) * 0.5 - sill_transform().origin.z)
+
+## Where the courier leaves it on the chute outside.
+func chute_transform() -> Transform3D:
+	var outside := slot_transform()
+	outside.origin.x = OUTSIDE_X
+	return outside
+
 ## Called when a job is accepted. `person` (from `Visitor.roll_person`) is the customer's
 ## household member bringing it, who walks it up the path saying `line`; empty for a tech's
-## card, which waits in the post until the delay has passed.
+## card, which the courier brings to the trade slot once the delay has passed.
 func receive(person: Dictionary = {}, line := "") -> void:
+	waited = 0.0
+	if person.is_empty():
+		# The trade slot does not wait for the shutter or anyone at the hatch.
+		if slot_motion != null: slot_motion.kill()
+		set_flap(0.0)
+		box.hold_outside(chute_transform())
+		state = "waiting"
+		return
 	if motion != null and pickup == "": motion.kill()
 	box.hold_outside(ledge_transform())
-	waited = 0.0
 	if pickup != "":
 		state = "queued"
 		queued = {"person": person, "line": line}
 		return
 	audio.stop()
 	set_opening(0.0)
-	if person.is_empty():
-		state = "waiting"
-		return
 	state = "walking"
 	box.visible = true
 	visitor = spawn("Visitor")
@@ -202,29 +272,20 @@ func receive(person: Dictionary = {}, line := "") -> void:
 	visitor.visit(person, "drop", line, "sad", box)
 
 ## When a customer's card goes back: `person` comes to collect the carton (`brand` printed on
-## it), looking `mood` ("happy", "neutral", "grumpy") and saying `line` at the window. With a
-## `gift_kind` they bring a thank-you gift to hand in first. False when the hatch is busy with a
-## delivery, and the courier takes the card instead.
-func collect(person: Dictionary, mood: String, line: String, brand := "Lotac", gift_kind := "") -> bool:
+## it), looking `mood` ("happy", "neutral", "grumpy") and saying `line` at the window. False
+## when the hatch is busy with a delivery, and the courier takes the card instead.
+func collect(person: Dictionary, mood: String, line: String, brand := "Lotac") -> bool:
 	if person.is_empty() or state != "" or pickup != "": return false
 	pickup = "walking"
 	carton = make_carton(brand)
 	carton.global_transform = counter_transform(CARTON_SHIFT)
-	gift = null
-	var thanks: Node3D = bench.get("thanks_wall")
-	if gift_kind != "" and thanks != null:
-		gift = thanks.make_gift(gift_kind, person)
-		add_child(gift)
 	collector = spawn("Collector")
-	collector.approaching.connect(func(): open_shutter(func():
-		if gift != null: collector.ledge_open = true
-		else: offer_carton()))
+	collector.approaching.connect(func(): open_shutter(offer_carton))
 	collector.arrived.connect(ring)
-	collector.released.connect(take_gift)
 	collector.grabbed.connect(close_after_pickup)
 	var leaving := carton
 	collector.gone.connect(func(): if is_instance_valid(leaving): leaving.queue_free())
-	collector.visit(person, "collect", line, mood, gift)
+	collector.visit(person, "collect", line, mood)
 	return true
 
 func spawn(id: String) -> Node3D:
@@ -258,14 +319,31 @@ func _process(delta: float) -> void:
 		return
 	if state != "waiting": return
 	waited += delta
-	if waited >= arrival_delay: bring_in()
+	if waited >= arrival_delay: post_in()
 
-## The posted parcel: the shutter opens and it slides in on its own.
-func bring_in() -> void:
-	state = "opening"
-	open_shutter(func():
-		box.visible = true
-		slide_in())
+## The courier's parcel: left on the chute outside the trade slot, it rolls in, pushing the
+## flap open, lands on the counter and the flap swings shut behind it.
+func post_in() -> void:
+	state = "posting"
+	box.global_transform = chute_transform()
+	box.visible = true
+	if slot_motion != null: slot_motion.kill()
+	slot_motion = create_tween()
+	slot_motion.tween_interval(CHUTE_REST)
+	slot_motion.tween_property(box, "global_transform", slot_transform(), SLOT_ROLL_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# Up before the parcel's front edge reaches it, down once its back has cleared it.
+	slot_motion.parallel().tween_method(set_flap, 0.0, 1.0, SLOT_ROLL_TIME * 0.3).set_delay(SLOT_ROLL_TIME * 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	slot_motion.parallel().tween_method(set_flap, 1.0, 0.0, 0.45).set_delay(SLOT_ROLL_TIME * 0.78).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	slot_motion.parallel().tween_callback(func():
+		box.land_on_sill()
+		if bench != null: bench.inspection.play_set_down()
+		state = "closing"
+		arrived.emit()).set_delay(SLOT_ROLL_TIME)
+	slot_motion.tween_callback(func(): state = "")
+
+## Swings the trade slot's flap in: 0 hanging shut, 1 pushed fully open.
+func set_flap(amount: float) -> void:
+	flap.rotation.z = -FLAP_OPEN * clampf(amount, 0.0, 1.0)
 
 ## Rolls the shutter up (if it is not already), then calls `done`.
 func open_shutter(done: Callable) -> void:
@@ -294,19 +372,6 @@ func slide_in() -> void:
 		state = "closing"
 		arrived.emit()
 		close_shutter(func(): state = ""))
-
-## The collector's gift is on the ledge: it slides in beside the carton, ready to be pinned up,
-## and then the carton goes out.
-func take_gift() -> void:
-	pickup = "gift"
-	var tray := gift
-	motion = create_tween()
-	motion.tween_property(tray, "global_transform", counter_transform(GIFT_SHIFT), SLIDE_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	motion.tween_callback(func():
-		bench.inspection.play_set_down()
-		var thanks: Node3D = bench.get("thanks_wall")
-		if thanks != null: thanks.receive(tray)
-		offer_carton())
 
 ## The carton slides out onto the ledge for the collector to take.
 func offer_carton() -> void:

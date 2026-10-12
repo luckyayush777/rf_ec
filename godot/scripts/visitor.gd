@@ -3,8 +3,8 @@ extends Node3D
 ## they come in at the yard gate and follow the stepping stones with the parcel in both hands,
 ## shoulders dropped; look in through the window and say what is wrong; set the parcel on the
 ## outer ledge and push it in; sigh; and trudge off. Collecting it ("collect"), the same person
-## walks up upright and hopeful (carrying a thank-you gift if they are delighted, to hand over
-## first), shows how they feel about the job, lifts their parcel off the ledge and goes.
+## walks up upright and hopeful, shows how they feel about the job, lifts their parcel off the
+## ledge and goes.
 ## Everyone leaves round the side of the shop, so they never meet the next customer coming up the
 ## path. `delivery_window.gd` creates one per visit, opens the shutter as they come through the
 ## gate and works the ledge; the visitor frees itself once out of sight.
@@ -99,7 +99,7 @@ var person := {}
 var mode := "drop"
 var mood := "sad"
 var line := ""
-## What is in their hands: the parcel, a gift tray, or the parcel they collected.
+## What is in their hands: the parcel, or the parcel they collected.
 var parcel: Node3D
 ## The parcel waiting on the ledge for them to take back (set by the hatch).
 var offered: Node3D
@@ -217,8 +217,8 @@ func set_mood(feeling: String) -> void:
 	for id in MOODS: pieces["Face_" + id].visible = id == feeling
 
 ## Sets off from the lane. "drop": `item` is the parcel they bring, `line` what they will say and
-## they are sad. "collect": `item` is an optional gift to hand over first, and `feeling` shows on
-## their face once they reach the ledge.
+## they are sad. "collect": they come empty-handed, and `feeling` shows on their face once they
+## reach the ledge.
 func visit(who: Dictionary, purpose: String, says := "", feeling := "sad", item: Node3D = null) -> void:
 	mode = purpose
 	line = says
@@ -300,15 +300,7 @@ func _process(delta: float) -> void:
 				follow_hands()
 				parcel = null
 				released.emit()
-			if clock >= HAND_OVER_TIME:
-				if mode == "collect" and not collected:
-					# Their gift is in; now they wait for their parcel to come out.
-					state = "waiting"
-					clock = PAUSE_TIME
-					ledge_open = offered != null
-					player.play(idle_animation(), BLEND)
-				else:
-					leave()
+			if clock >= HAND_OVER_TIME: leave()
 		"taking":
 			clock += step
 			if offered != null and clock >= GRAB_TIME:

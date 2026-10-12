@@ -34,7 +34,7 @@ where the glint sits (`expression` in the build script). Positive tilts lower th
 | `hand_over` | 0-60 | Lean in, set what they carry on the outer ledge, push it, let go at frame 30, sigh. |
 | `walk_empty`, `idle` | 0-24, 0-48, loop | Sad and empty-handed: leaving after a drop-off. |
 | `walk_upright`, `idle_upright` | 0-24, 0-48, loop | Upright and hopeful, bigger arm swing: coming to collect. |
-| `walk_carry_upright`, `idle_carry_upright` | 0-24, 0-48, loop | Upright, carrying: a gift on the way in, their card on the way out. |
+| `walk_carry_upright`, `idle_carry_upright` | 0-24, 0-48, loop | Upright, carrying: their card on the way out. |
 | `take_back` | 0-48 | Lean in, close the hands on the parcel on the ledge at frame 20, lift it and straighten up. |
 
 Walk cycles are in place; Godot moves the visitor along the stepping stones at `WALK_SPEED`
