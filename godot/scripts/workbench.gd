@@ -237,6 +237,13 @@ func _ready() -> void:
 	map_overlay.name = "NeighbourhoodMap"
 	hud.add_map_overlay(map_overlay)
 	map_overlay.configure(jobs)
+	hud.debug_turf_opacity_changed.connect(func(ours: float, war: float):
+		NeighbourhoodMap.our_alpha = ours
+		NeighbourhoodMap.war_alpha = war
+		map_overlay.queue_redraw()
+		if map_display != null: map_display.map.queue_redraw())
+	# Like the light level, saved turf opacities apply to play, not to fixtures.
+	if get_tree().current_scene == self: hud.load_turf_opacity()
 	if job_flow and not progression_enabled: tools.set_locked("thermal-camera", true)
 	else: $ThermalCameraBox.visible = false
 	jobs.notice.connect(hud.set_status)
@@ -265,6 +272,10 @@ func _ready() -> void:
 	hud.debug_kit_out_requested.connect(func():
 		if shop != null: shop.debug_kit_out()
 		else: hud.set_status("Kit-out needs the progression shop (play from the main scene)."))
+	hud.debug_ladder_requested.connect(func():
+		if not OS.is_debug_build(): return
+		hud.set_status("Debug: the board is the job ladder (seed %d)." % jobs.LADDER_SEED if jobs.reseed(jobs.LADDER_SEED, true)
+			else "Debug: return the card on the bench before posting the job ladder."))
 	hud.debug_repair_speed_changed.connect(set_debug_repair_speed)
 	hud.debug_glue_soft_time_changed.connect(func(seconds: float): if OS.is_debug_build(): glue.soft_time = seconds)
 	hud.debug_advance_clock_requested.connect(func(): if OS.is_debug_build(): jobs.shop_minutes += 60.0)

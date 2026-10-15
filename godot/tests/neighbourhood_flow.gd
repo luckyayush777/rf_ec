@@ -334,6 +334,21 @@ func progression() -> void:
 	# opens Old Town, whose households join the board.
 	var first: Dictionary = area.reachable().filter(func(home: Dictionary): return home.id != glued_job.home)[0]
 	area.record(first.id, 5)
+	# That first green home spreads the shop's influence one ring into Old Town; the debug menu's
+	# Map sliders set the green and red opacities on every map.
+	var Map = preload("res://scripts/neighbourhood_map.gd")
+	expect(Map.influence(area) == {"zone": 1, "steps": 1, "need": 2}, "Influence after one green home read %s" % [Map.influence(area)])
+	bench.hud.map_settings_path = "user://test_bench_map.cfg"
+	bench.hud.turf_sliders.ours.value = 0.45
+	bench.hud.turf_sliders.war.value = 0.3
+	expect(is_equal_approx(Map.our_alpha, 0.45) and is_equal_approx(Map.war_alpha, 0.3) and is_equal_approx(Map.turf_color(0, area).a, 0.45) and
+		is_equal_approx(Map.turf_color(1, area).a, 0.3), "The Map sliders did not set the turf opacities")
+	bench.hud.show_map(true)
+	await process_frame
+	await capture("neighbourhood-map-influence")
+	bench.hud.show_map(false)
+	bench.hud.turf_sliders.ours.value = Map.OUR_TURF.a
+	bench.hud.turf_sliders.war.value = Map.WAR_TURF.a
 	bench.debug_clean_gpu()
 	bench.paste.debug_repaste()
 	bench.bearing.debug_oil()
@@ -423,3 +438,21 @@ func tech_reputation() -> void:
 		Map.turf_color(2, area) == Map.MEGACORP_COLORS[Neighbourhood.owner_of(2)].turf and
 		Map.turf_color(Neighbourhood.CAMPUS_TERRITORY, area) == Map.MEGACORP_COLORS[Neighbourhood.MEGACORP].campus, "Turf colours were not green, red and the megacorp's")
 	expect(Map.MEGACORP_COLORS.has(Neighbourhood.owner_of(Neighbourhood.CAMPUS_TERRITORY)) and area.rivals() == [Neighbourhood.MEGACORP], "Rival megacorps read %s" % [area.rivals()])
+	# Influence: none before a happy repair; then a circle splitting the contested land into
+	# green and red with nothing lost or doubled, and one ring per repair over that land.
+	expect(Map.influence(area) == {"zone": 1, "steps": 0, "need": 2}, "Fresh influence read %s" % [Map.influence(area)])
+	var land: PackedVector2Array = Map.geography_data().turf_points[1]
+	for steps in [1, 2]:
+		var split: Dictionary = Map.influence_land(1, steps, 2)
+		var covered := triangle_area(split.green) + triangle_area(split.red)
+		expect(absf(covered - triangle_area(land)) < triangle_area(land) * 0.002 and not split.green.is_empty() and split.rings.size() == steps and
+			split.rings[0].size() >= 2, "Influence %d/2 split Old Town badly: %.0f of %.0f" % [steps, covered, triangle_area(land)])
+	expect(Map.influence_land(1, 2, 2).red.is_empty(), "A full influence circle left contested red")
+	area.unlocked = Neighbourhood.ZONES.size()
+	expect(Map.influence(area).is_empty(), "Influence spread with every zone open")
+
+func triangle_area(points: PackedVector2Array) -> float:
+	var total := 0.0
+	for index in range(0, points.size(), 3):
+		total += absf((points[index + 1] - points[index]).cross(points[index + 2] - points[index])) * 0.5
+	return total

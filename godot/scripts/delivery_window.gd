@@ -11,7 +11,8 @@ extends Node3D
 ## and go. A customer's delivery accepted while someone is collecting waits until the shutter is
 ## down again.
 ## The wall, frame, counter and slot opening belong to `shop_interior.gd`; this node owns the
-## moving shutter, the outer ledge and its bell, the slot's flap and chute, and the visits.
+## moving shutter, the outer ledge and its bell, the slot's flap and chute, the cash register on
+## the counter and the visits.
 signal arrived
 
 const Room = preload("res://scripts/shop_interior.gd")
@@ -21,6 +22,7 @@ const GpuStyle = preload("res://scripts/gpu_style.gd")
 const SHUTTER_OPEN = preload("res://assets/sounds/shutter_open.wav")
 const SHUTTER_CLOSE = preload("res://assets/sounds/shutter_close.wav")
 const BELL = preload("res://assets/sounds/counter_bell.wav")
+const CASH_REGISTER = preload("res://assets/cash-register.glb")
 ## Seconds from accepting a tech's job until the courier's parcel is on the slot's chute.
 const ARRIVAL_DELAY := 2.5
 ## The courier's parcel rests on the chute this long, then rolls in through the slot.
@@ -38,6 +40,9 @@ const OUTSIDE_X := 37.0
 const BELL_SPOT := Vector3(37.7, 0.0, -4.75)
 ## Along the counter (z) from the hatch middle: the carton waiting to go back.
 const CARTON_SHIFT := -1.4
+## The retro cash register (models/cash-register.md) on the counter's back bay, in front of the
+## glass and clear of the hatch, its keys toward the room.
+const REGISTER_SPOT := Vector3(31.55, 0.0, -12.9)
 
 ## Shortened by tests that are not about the arrival itself; walking neighbours hurry by the
 ## same factor.
@@ -104,6 +109,7 @@ func configure(world: Node3D, parcel: Node3D) -> void:
 	ledge.position = Vector3((Room.WALL_X.y + OUTSIDE_X + 1.4) * 0.5, Room.SILL_Y - 0.15, middle)
 	add_child(ledge)
 	build_bell()
+	build_register()
 	build_trade_slot(steel, dark)
 	audio = AudioStreamPlayer.new()
 	audio.name = "ShutterSound"
@@ -203,6 +209,14 @@ func build_bell() -> void:
 	button.mesh = nub
 	button.position.y = 0.3
 	bell.add_child(button)
+
+## The model faces +Z; a quarter turn sets its keys toward the room and its display to the window.
+func build_register() -> void:
+	var till: Node3D = CASH_REGISTER.instantiate()
+	till.name = "CashRegister"
+	till.position = REGISTER_SPOT
+	till.rotation.y = -PI * 0.5
+	add_child(till)
 
 ## Where the parcel rests on the counter, front label toward the room.
 func sill_transform() -> Transform3D:

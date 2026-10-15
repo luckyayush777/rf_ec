@@ -45,7 +45,17 @@ const GLUE_TOOLS := ["heat-gun", "suction-pen"]
 ## Debug kit-out squares, tried in order: left of the starter room, behind it, then behind the
 ## first, closing a compact block. Taken squares fall back to the nearest that fits.
 const KIT_SQUARES := [Rect2(-15.5, -16.5, 26, 26), Rect2(7, -42.5, 26, 26), Rect2(-19, -42.5, 26, 26)]
-## Debug kit-out placement: floor points tried around the repair desk, nearest first, this far apart.
+## Debug kit-out arrangement, saved from a play session's build view: each piece's footprint
+## centre (x, z) and quarter turns, set down in this order. The PC by the front of the left
+## square, the test station beside it, the queue display at the far left wall and the repair
+## desk in the starter room's back corner. A spot that is not clear (someone standing there, a
+## card on the desk) falls back to the floor nearest the repair desk, or leaves a fixture put.
+const KIT_LAYOUT := [
+	["shop-computer", Vector2(6.579, 6.356), 1],
+	["repair-desk", Vector2(19.66, -14.884), 0],
+	["test-station", Vector2(6.579, -7.573), 1],
+	["queue-display", Vector2(-12.426, -0.878), 1]]
+## Debug kit-out fallback: floor points tried around the repair desk, nearest first, this far apart.
 const KIT_STEP := 1.5
 const KIT_REACH := 16
 var bench: Node3D
@@ -201,9 +211,10 @@ func build_expansion(square: Rect2) -> bool:
 	jobs.changed.emit()
 	return true
 
-## Debug: buys every catalog item and every expansion square at no cost, then sets each stored
-## piece of equipment down on the clear floor nearest the repair desk, so every tool, stand and
-## station is ready to try. The wallet setting is left as it was.
+## Debug: buys every catalog item and every expansion square at no cost, then arranges the
+## equipment and furniture as `KIT_LAYOUT` (anything without a clear spot there goes on the clear
+## floor nearest the repair desk), so every tool, stand and station is ready to try. The wallet
+## setting is left as it was.
 func debug_kit_out() -> bool:
 	if not OS.is_debug_build(): return false
 	if not bench.ready_for_action() or placement_id != "":
@@ -219,6 +230,8 @@ func debug_kit_out() -> bool:
 	for square in KIT_SQUARES:
 		if expansions < Starter.MAX_EXPANSIONS and Starter.expansion_fits(expansion_squares, square): build_expansion(square)
 	while expansions < Starter.MAX_EXPANSIONS and build_expansion(Starter.expansion_at(expansion_squares, Starter.ROOM.get_center())): pass
+	for entry in KIT_LAYOUT:
+		if not at_spot(entry[0], entry[1], entry[2]): place_at(entry[0], entry[1], entry[2])
 	var stranded: Array[String] = []
 	for id in stored_ids():
 		if not place_near(id, equipment["repair-desk"].global_position): stranded.append(item_name(id))
@@ -226,10 +239,25 @@ func debug_kit_out() -> bool:
 	muted = was_muted
 	play_place()
 	notice.emit("Kitted out: every tool and upgrade bought, %d/%d expansions built%s." % [expansions, Starter.MAX_EXPANSIONS,
-		", equipment placed by the repair desk" if stranded.is_empty() else "; no room for " + ", ".join(stranded) + " (place it in build view)"])
+		", equipment set out" if stranded.is_empty() else "; no room for " + ", ".join(stranded) + " (place it in build view)"])
 	changed.emit()
 	jobs.changed.emit()
 	return true
+
+## Whether placed equipment already stands with its footprint centred on `centre`, `turns`
+## quarter turns round.
+func at_spot(id: String, centre: Vector2, turns: int) -> bool:
+	var node: Node3D = equipment[id]
+	return placed.get(id, false) and room_rect(node).get_center().distance_to(centre) < 0.05 and absf(angle_difference(node.rotation.y, turns * PI * 0.5)) < 0.01
+
+## Moves equipment (stored or placed) to stand centred on `centre`, `turns` quarter turns round;
+## false, with the piece left as it was, when that spot is not clear.
+func place_at(id: String, centre: Vector2, turns: int) -> bool:
+	if not begin_placement(id): return false
+	equipment[id].rotation.y = turns * PI * 0.5
+	if preview_at(Vector3(centre.x, 0.0, centre.y)) and finish_placement(): return true
+	cancel_placement()
+	return false
 
 ## Places stored equipment on the first clear floor spot nearest `anchor`, trying each quarter
 ## turn. Depth counts double, so pieces line up beside the desk rather than behind or in front.

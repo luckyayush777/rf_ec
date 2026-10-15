@@ -31,10 +31,10 @@ Developed and checked with **Godot 4.7.2**, using **GDScript and the Compatibili
 - Focus cleaning: hold LMB and sweep over visible dust; RMB drag or Flip part exposes the backplate. Only the selected part and its live dust masks appear in focus; the progress bar tracks that part. A large Return tool area puts the equipped tool away and leaves the card view open.
 - Shop **air blower** (electric duster) in the tool bag's last pocket. It works in focus: hold LMB and sweep its narrow jet. Thick felt lifts quickly in clumps; the last thin film clings and needs steady air. Air also carries a little way past the aimed surface into faces turned toward it, such as fin gaps or the fins under the fan. Cleaned dust leaves as a soft cloud with falling flakes. Its motor (a synthesized placeholder until `assets/sounds/air_blower.wav` is supplied) winds up on the trigger and coasts down after release. Blowing on an idle fan's rotor freewheels it, then it coasts to a stop; a dry bearing grinds while it spins, and the rotor cannot be serviced until it stops.
 - Development-only **Dev blower** in the toolbox. Its nozzle follows the crosshair and must point at a visible part to remove dust. Holding the trigger plays the supplied air recording, with its steady section looped. The Tab menu shows overall and per-part cleanliness. At 98% cleanliness, that part's remaining dust clears and its jingle plays once (unless sound is muted).
-- The Escape menu opens with collapsed sections: **Dust & diagnostics**, **Assembly**, **Fault setup**, **Repair speeds**, **Lighting** and **Sound**. Click a header to expand or collapse its subpanel; expanded groups scroll inside the menu when needed. The five debug sections appear only in debug builds.
+- The Escape menu opens with collapsed sections: **Dust & diagnostics**, **Assembly**, **Fault setup**, **Repair speeds**, **Lighting**, **Map** and **Sound**. Click a header to expand or collapse its subpanel; expanded groups scroll inside the menu when needed. The six debug sections appear only in debug builds. **Map** has opacity sliders for the neighbourhood map's green (your turf and influence) and the contested red, applied to the N map and the wall screen and saved between runs.
 - **Lighting (debug)**: **Escape → Lighting → Scene light** scales the room lights and the light on the view outside together, from 0.2x to 1.6x. Play starts at 0.75x of the authored rig. The level persists in `user://bench_lighting.cfg`; automated fixtures ignore it.
 - The frame rate shows in the top-right corner.
-- Debug builds have **Clean GPU**, **Advance clock 1 h** (to look at the evening and night sky) , **Fix card and return it (paid)** and **Kit out shop (buy and place everything)** under **Dust & diagnostics**. Kit-out buys every tool and upgrade and all three expansions at no cost (left of the room, behind it, and behind-left), then sets the test station and queue display down on the nearest clear floor beside the repair desk; hands must be empty and build view closed. The last one strips any glue, reassembles the card, clears every fault and returns it through the normal portal return, so the client pays (and a customer scores it) as usual; the card must be unboxed, set down and off the test board. Debug builds also have **Disassemble GPU** / **Reassemble GPU** under **Assembly**. Clean GPU clears every dust mask; a connected test monitor recovers as the card cools (dried paste still throttles it). Disassemble GPU unplugs the cable, moves all eight screws into their tray rows, and lays the heatsink and fan out on the mat just left of the card; normal refitting still works afterward. Disassembly is available when the GPU is set down and off the test board.
+- Debug builds have **Clean GPU**, **Advance clock 1 h** (to look at the evening and night sky) , **Fix card and return it (paid)** and **Kit out shop (buy and place everything)** under **Dust & diagnostics**. Kit-out buys every tool and upgrade and all three expansions at no cost (left of the room, behind it, and behind-left), then arranges the shop as a saved layout (`KIT_LAYOUT` in `scripts/shop_inventory.gd`, captured from a play session's build view): the PC near the front of the left square with the test station turned beside it, the queue display at the far left wall and the repair desk in the starter room's back corner. A spot that is not clear (you standing on it, a card on the desk) falls back to the clear floor nearest the repair desk, or leaves the desk or PC where it is. Hands must be empty and build view closed. The last one strips any glue, reassembles the card, clears every fault and returns it through the normal portal return, so the client pays (and a customer scores it) as usual; the card must be unboxed, set down and off the test board. Debug builds also have **Disassemble GPU** / **Reassemble GPU** under **Assembly**. Clean GPU clears every dust mask; a connected test monitor recovers as the card cools (dried paste still throttles it). Disassemble GPU unplugs the cable, moves all eight screws into their tray rows, and lays the heatsink and fan out on the mat just left of the card; normal refitting still works afterward. Disassembly is available when the GPU is set down and off the test board.
 - Low-density dust remains visible until its mask is fully erased. In debug builds, the bottom **highlight dust** button toggles a magenta view of remaining dust through parts. If dust remains 30 seconds after equipping the Dev blower, this view turns on automatically. Rotate, flip or remove parts to expose dust before cleaning it.
 - Pointer release, Escape and window focus loss pause active screw turns. Tool/cable/inspection changes are blocked during active service animations.
 - Screwdriver, blowers and cleaning jingles share a sound toggle; see [asset credits](ASSET_CREDITS.md).
@@ -263,8 +263,11 @@ The shop's zone starts as **Lakeside Lane** (five households). Locked zones are 
 The map is one continuous low-poly valley, a turf map in the manner of San Andreas: every
 scrap of land is tinted by who holds it (your zones green, each megacorp's turf in its own
 colour: CSI's is purple, its campus round the tower always theirs), and the next zone is a
-steady red as contested. A zone opens once the zones already open hold either enough
-green households or enough happy ones (yellow or green):
+steady red as contested. Households are not drawn on the map. Your influence spreads into the
+contested zone as a green circle from its land nearest the shop, one ring wider for each happy
+repair counted toward opening it (green or happy, whichever is further along), with a faint
+ring per repair inside it. A zone opens once the zones already open hold either enough
+green households or enough happy ones (yellow or green), and it is then green all over:
 
 | Zone | Households | Opens at |
 | --- | --- | --- |
@@ -275,8 +278,7 @@ green households or enough happy ones (yellow or green):
 Opening a zone brings its households onto the job board, which also grows by one request. The
 map's side panel counts each zone's red/yellow/green homes, the progress toward the next zone,
 and what the megacorp is up to. The land itself loses its grey wash as more of the
-shop's households turn happy, and a white ring marks a household whose card is on the board
-or the bench.
+shop's households turn happy.
 
 **The megacorp** is the GPU maker **CSI** for now. In progression play its cards can arrive with
 warranty glue over their screws: half its cards with one zone open, 75% with two and every card
@@ -491,7 +493,7 @@ For request-to-owner navigation, see [the task router](../AGENTS.md#task-router)
 | `scripts/testing_station.gd` | PCIe fixture interaction, GPU transfer, rocking the seated card (wiggle test), monitor connection, signal cable, fan animation (powered or air-blown), cleanliness-driven fan audio and dry-bearing grind. |
 | `scripts/gpu_bearing.gd`, `shaders/shaft_gunk.gdshader` | Fan sleeve bearing: runtime bearing boss, struts and shaft, hub-sticker peel, rotor pull/refit, shaft gunk wipe, oil drops and the dry/serviced state. |
 | `scenes/shop_interior.tscn`, `scripts/shop_interior.gd` | Imported workshop shell and props, editor-visible layout conversion and cutaway visibility; in play, the right-wall window (wall pieces, frame, glazing, hatch counter, trade slot opening) and the clickable front door. |
-| `scripts/delivery_window.gd` | The delivery hatch: roller shutter, recorded opening and closing sounds, and the parcel's arrival onto the counter, carried up by the customer; the trade slot's chute and flap, through which a tech's parcel rolls in a few seconds after their job is accepted. |
+| `scripts/delivery_window.gd` | The delivery hatch: roller shutter, recorded opening and closing sounds, and the parcel's arrival onto the counter, carried up by the customer; the trade slot's chute and flap, through which a tech's parcel rolls in a few seconds after their job is accepted; the retro cash register (`models/cash-register.md`) on the counter's back bay. |
 | `scripts/visitor.gd` | The neighbours at the hatch: rolling a random person per job, dressing them from the low-poly kit in `assets/visitor.glb` (see [visitor authoring](../models/visitor.md)), their faces (sad, happy, neutral, grumpy), the walk up the stepping stones, the speech bubble, handing a parcel over and taking a parcel back, and leaving round the side; lit by the day cycle. |
 | `scripts/outdoor_scenery.gd`, `shaders/scenery.gdshader`, `shaders/water.gdshader`, `shaders/sky_backdrop.gdshader` | The alpine valley view: loads the Blender landscape (`assets/outdoor-scenery.glb`), assigns its materials and day/night lighting; sky dome with skyline, sky, sun, moon, stars and clouds. |
 | `scripts/day_cycle.gd` | Time of day from the shop clock: sky and scenery lighting, the window sunbeam, room dimming at night, and the end-of-day fade to 09:00 the next morning. |
@@ -514,7 +516,7 @@ For request-to-owner navigation, see [the task router](../AGENTS.md#task-router)
 | `scripts/repair_quality.gd` | The quality report every returned card gets: pass/fail checks (working, on time) and whether it was a good repair. New quality checks go here. |
 | `scripts/tech_reputation.gd` | The tech network and the shared tech reputation pool: tech ratings (late costs double), good repairs earning points, and a new tech every five. |
 | `scripts/neighbourhood.gd` | Households, zones and their unlock thresholds, green/yellow/red from satisfaction, picking the next customer, and the megacorp's glue odds. |
-| `scripts/neighbourhood_map.gd`, `scripts/map_display.gd` | The turf map shared by the N overlay and the wall screen (generated low-poly terrain, territory tints and borders); the bought wall screen beside the window. |
+| `scripts/neighbourhood_map.gd`, `scripts/map_display.gd` | The turf map shared by the N overlay and the wall screen (generated low-poly terrain, territory tints and borders, the influence circle in the contested zone; tint opacities shared through `our_alpha`/`war_alpha`); the bought wall screen beside the window. |
 | `scripts/gpu_glue.gd`, `scenes/heat_gun.tscn`, `scenes/suction_pen.tscn` | Megacorp warranty glue over the screws (heat, cool-down, suction, screw guard, recorded loops) and the two native tool scenes (the heat gun on its desk stand, the suction pen in the tool roll). |
 | `scripts/bill_of_materials.gd` | Per-job bill of materials: catalogue (consumables now, spare parts later), quantities and costs in cents. |
 | `scenes/shop_computer.tscn`, `scripts/shop_computer.gd`, `shaders/crt_screen.gdshader` | Retro shop PC (CRT, beige 486 cabinet, keyboard, ball mouse); green-phosphor portal page in a SubViewport drawn through the curved CRT shader, camera settle and in-world click routing that follows the glass curvature. |
@@ -522,7 +524,7 @@ For request-to-owner navigation, see [the task router](../AGENTS.md#task-router)
 | `scripts/screen_ui.gd` | Shared helpers for pages drawn on in-world screens. |
 | `scripts/delivery_box.gd` | Procedural carton (flaps, tape, label, foam cradle) for deliveries and the sealed thermal camera box; where a parcel is (outside, on the hatch counter, carried, on the desk) and carrying/setting it down. |
 | `scripts/audio_mix.gd`, `default_bus_layout.tres` | Named mixer buses (one per sound plus Master), levels, reset and saving. |
-| `scripts/hud.gd` | Native UI and signals; Escape menu with collapsible diagnostic, assembly, fault, speed and sound subpanels and bounded scrolling. Closeup provides the tool selection view, and workbench owns switching guards. |
+| `scripts/hud.gd` | Native UI and signals; Escape menu with collapsible diagnostic, assembly, fault, speed, lighting, map and sound subpanels and bounded scrolling. Closeup provides the tool selection view, and workbench owns switching guards. |
 | `scripts/asset_contract.gd` | Map source part names to imported nodes, validate parents, capture transforms. |
 | `scripts/service_rules.gd` | Pure dependency/tool checks, plus `check_surface` for paste-face and bearing reach and tool choice, and `check_opening` for the fan's sticker/rotor order. Invalid graphs fail closed with errors. |
 | `assets/gpu-parts.json` | Generated part metadata and source asset SHA-256 hashes. |
@@ -553,6 +555,21 @@ from the repository root, then choose a suite such as `--suite paste` or
 `--suite tools --capture`. Add `--import` after substantial GDScript changes.
 See [local tools and validation](tools/LOCAL_ENVIRONMENT.md) for verified paths,
 overrides and UTF-8 test reports. The individual commands remain below.
+
+### Reproducible job boards
+
+Job rolls are random by default. To get the same board every time, launch with user args
+after `--`:
+
+- `--seed=N` seeds every job roll: the board, faults, brands, symptoms, notes, households,
+  customers, tips and the dust each card arrives with.
+- `--ladder` posts the job ladder first, then rolls as usual (seed 1041 unless `--seed` is
+  given). The ladder's steps are dust (tech), dust + paste (tech), all three faults (tech),
+  then all three on a customer's CSI card with its fan screws glued shut.
+
+In play, the Escape menu's debug **Post job ladder (seeded board)** button reposts the board
+the same way while the bench is empty. `--suite ladder` (`tests/job_ladder_flow.gd`) checks
+that a seed reproduces its board and works through every ladder step in order.
 
 From the repository root, point PowerShell at the downloaded executable (adjust its location if needed):
 

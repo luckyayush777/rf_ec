@@ -364,7 +364,7 @@ func run() -> void:
 	quit(0 if failures.is_empty() else 1)
 
 ## Debug kit-out from the menu: everything bought free of charge, every square built, the
-## equipment set down by the repair desk, and every tool can be taken up and put back.
+## equipment and furniture in the saved arrangement, and every tool can be taken up and put back.
 func kit_out() -> void:
 	var bench = load("res://scenes/workbench.tscn").instantiate()
 	bench.progression_enabled = true
@@ -381,8 +381,9 @@ func kit_out() -> void:
 	var desk: Vector3 = shop.equipment["repair-desk"].global_position
 	for id in shop.equipment:
 		expect(shop.placed.get(id, false) and shop.equipment[id].visible and shop.valid_position(shop.equipment[id]), "Kit-out left %s unplaced or misplaced" % id)
-		var at: Vector3 = shop.equipment[id].global_position
-		expect(Vector2(at.x - desk.x, at.z - desk.z).length() < 20.0, "Kit-out set %s down far from the repair desk" % id)
+	# Everything stands where the saved arrangement puts it.
+	for entry in shop.KIT_LAYOUT:
+		expect(shop.at_spot(entry[0], entry[1], entry[2]), "Kit-out set %s down at %s, not its saved spot" % [entry[0], shop.room_rect(shop.equipment[entry[0]]).get_center()])
 	expect(bench.testing_station.available and bench.map_display.visible and bench.tools.thermal_stand.is_visible_in_tree(), "Kit-out left the station, map screen or thermal stand unusable")
 	var job: Dictionary = bench.jobs.make_job(["dust", "paste", "bearing"], "customer")
 	job.glued = bench.service.fan_screws.duplicate()

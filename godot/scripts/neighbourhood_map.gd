@@ -3,9 +3,10 @@ extends Control
 ## valley (faceted, hill-shaded terrain, the lake, a river, roads, streets of houses, forest and
 ## farmland) with every scrap of land tinted by who holds it. Territories tile the map edge to
 ## edge (`Neighbourhood.territory_at`): the shop's zones green, each megacorp's turf in its own
-## colour (`MEGACORP_COLORS`), and the next zone red as contested. Households are small houses,
-## red while their card is broken, then yellow or green by how happy the repair left them. The
-## side panel tallies the zones and the shop's tech reputation (`tech_reputation.gd`). Drawn
+## colour (`MEGACORP_COLORS`), and the next zone red as contested. The shop's influence spreads
+## into the contested zone as a green circle from its land nearest the shop, one ring wider for
+## each happy repair, until the zone opens and is green all over. Households are not drawn; the
+## side panel tallies them by zone, with the shop's tech reputation (`tech_reputation.gd`). Drawn
 ## for a 960 x 540 design and scaled to fit, so the same control serves the N overlay and the
 ## wall screen (map_display.gd). The land warms from a dull grey wash as more of the shop's
 ## households turn happy.
@@ -19,8 +20,8 @@ const INK := Color("#e7ece8")
 const MUTED := Color("#8fa0a6")
 const SHOP := Color("#3fc1ae")
 const STATE_COLORS := {"red": Color("#e0503f"), "yellow": Color("#efbf34"), "green": Color("#5cc86a")}
-const LOCKED_HOME := Color("#9a86a0")
-## Territory tints (alpha over the land) and their border lines. The shop's turf is green.
+## Territory tints (alpha over the land) and their border lines. The shop's turf is green; its
+## opacity, and the contested red's, are `our_alpha` and `war_alpha`.
 const OUR_TURF := Color("#2fcf62", 0.22)
 const OUR_LINE := Color("#b4f5c4")
 ## Each megacorp's colours: `turf` over its zones, `campus` over its home district, `line` for
@@ -109,10 +110,18 @@ const SNOW_LINE := 0.86
 const ROCK_LINE := 0.66
 ## Seconds between redraws while on screen, for the clock in the title.
 const CLOCK_REDRAW := 1.0
+## Segments in the influence circle's outline and in each of its rings.
+const CIRCLE_SIDES := 72
 
 ## Built once and shared by every map: terrain and feature triangles (design pixels from the map
 ## corner), territory triangles and border segments, road and river polylines.
 static var geography: Dictionary = {}
+## The contested zone's land split by the influence circle (`influence_land`), by zone and reach.
+static var influence_cache: Dictionary = {}
+## Opacity of the shop's green turf and of the contested red, shared by every map; the debug
+## menu's Map section sets them.
+static var our_alpha := OUR_TURF.a
+static var war_alpha := WAR_TURF.a
 
 var jobs: Node
 var font: Font
@@ -185,8 +194,90 @@ func _draw() -> void:
 ## shop's, red for the contested zone, otherwise its megacorp's colour.
 static func turf_color(territory: int, area: Neighbourhood) -> Color:
 	if territory == Neighbourhood.CAMPUS_TERRITORY: return owner_colors(territory).campus
-	if territory < area.unlocked: return OUR_TURF
-	return WAR_TURF if territory == area.unlocked else owner_colors(territory).turf
+	if territory < area.unlocked: return Color(OUR_TURF, our_alpha)
+	return Color(WAR_TURF, war_alpha) if territory == area.unlocked else owner_colors(territory).turf
+
+## How far the shop's influence has spread into the contested zone: `steps` happy repairs of the
+## `need` that open it, by whichever of the green and happy counts is further along. Empty once
+## every zone is open.
+static func influence(area: Neighbourhood) -> Dictionary:
+	var next := area.next_unlock()
+	if next.is_empty(): return {}
+	var by_green: bool = float(next.green) / next.need_green >= float(next.happy) / next.need_happy
+	var need: int = next.need_green if by_green else next.need_happy
+	return {"zone": next.zone, "steps": mini(next.green if by_green else next.happy, need), "need": need}
+
+## The contested `zone`'s land split by the influence circle, which spreads from the zone's land
+## nearest the shop and would cover all of it at `need` steps: green and red triangles (design
+## pixels from the map corner, with their indices) and the circle's rings, one per step, as line
+## segments over the zone's land only.
+static func influence_land(zone: int, steps: int, need: int) -> Dictionary:
+	var key := "%d:%d:%d" % [zone, steps, need]
+	if influence_cache.has(key): return influence_cache[key]
+	var land := geography_data()
+	var turf: PackedVector2Array = land.turf_points[zone]
+	var shop := px(Neighbourhood.SHOP_AT)
+	var centre := turf[0]
+	for point in turf:
+		if point.distance_squared_to(shop) < centre.distance_squared_to(shop): centre = point
+	var span := 0.0
+	for point in turf: span = maxf(span, point.distance_to(centre))
+	var radius := span * steps / need
+	var disc := PackedVector2Array()
+	for side in range(CIRCLE_SIDES): disc.append(centre + Vector2.from_angle(TAU * side / CIRCLE_SIDES) * radius)
+	var green := PackedVector2Array()
+	var red := PackedVector2Array()
+	for index in range(0, turf.size(), 3):
+		var corners := turf.slice(index, index + 3)
+		var inside := 0
+		for corner in corners:
+			if corner.distance_to(centre) <= radius: inside += 1
+		if inside == 3: green.append_array(corners)
+		elif inside == 0 and distance_to_triangle(centre, corners) >= radius: red.append_array(corners)
+		elif inside == 0 and Geometry2D.point_is_inside_triangle(centre, corners[0], corners[1], corners[2]) and edge_distance(centre, corners) >= radius:
+			# A circle smaller than one facet would leave a hole: green laid over red instead.
+			red.append_array(corners)
+			add_polygon(green, disc)
+		else:
+			for piece in Geometry2D.intersect_polygons(corners, disc): add_polygon(green, piece)
+			for piece in Geometry2D.clip_polygons(corners, disc): add_polygon(red, piece)
+	var lake := lake_outline()
+	var bounds := Rect2(Vector2.ZERO, MAP_RECT.size)
+	var rings: Array[PackedVector2Array] = []
+	for step in range(1, steps + 1):
+		var ring := PackedVector2Array()
+		var reach := span * step / need
+		for side in range(CIRCLE_SIDES):
+			var from := centre + Vector2.from_angle(TAU * side / CIRCLE_SIDES) * reach
+			var to := centre + Vector2.from_angle(TAU * (side + 1) / CIRCLE_SIDES) * reach
+			var middle := (from + to) * 0.5
+			if bounds.has_point(middle) and Neighbourhood.territory_at(middle / MAP_RECT.size) == zone and not Geometry2D.is_point_in_polygon(middle, lake):
+				ring.append_array(PackedVector2Array([from, to]))
+		rings.append(ring)
+	influence_cache[key] = {"green": green, "green_indices": sequence(green.size()), "red": red, "red_indices": sequence(red.size()), "rings": rings}
+	return influence_cache[key]
+
+static func distance_to_triangle(point: Vector2, corners: PackedVector2Array) -> float:
+	if Geometry2D.point_is_inside_triangle(point, corners[0], corners[1], corners[2]): return 0.0
+	return edge_distance(point, corners)
+
+## The distance from `point` to the nearest of a triangle's edges.
+static func edge_distance(point: Vector2, corners: PackedVector2Array) -> float:
+	var nearest := INF
+	for side in range(3):
+		nearest = minf(nearest, point.distance_to(Geometry2D.get_closest_point_to_segment(point, corners[side], corners[(side + 1) % 3])))
+	return nearest
+
+## Appends a clipped piece of land to a triangle list.
+static func add_polygon(triangles: PackedVector2Array, polygon: PackedVector2Array) -> void:
+	for corner in Geometry2D.triangulate_polygon(polygon): triangles.append(polygon[corner])
+
+func fill_triangles(item: RID, points: PackedVector2Array, indices: PackedInt32Array, color: Color) -> void:
+	if points.is_empty(): return
+	var colors := PackedColorArray()
+	colors.resize(points.size())
+	colors.fill(color)
+	RenderingServer.canvas_item_add_triangle_array(item, indices, points, colors)
 
 func draw_map(area: Neighbourhood) -> void:
 	var land := geography_data()
@@ -204,14 +295,25 @@ func draw_map(area: Neighbourhood) -> void:
 	var reach := area.reachable().size()
 	var warmth := 0.0 if reach == 0 else float(counts.happy) / reach
 	draw_rect(Rect2(Vector2.ZERO, MAP_RECT.size), Color(DULL_WASH, 0.32 * (1.0 - warmth)))
-	# Turf: every scrap of land tinted by who holds it, the next zone red as contested.
+	# Turf: every scrap of land tinted by who holds it, the next zone red as contested, with the
+	# shop's influence spreading green into it.
 	var contested := area.unlocked if area.unlocked < Neighbourhood.ZONES.size() else -1
+	var spread := influence(area)
+	var split := {} if spread.is_empty() or spread.steps == 0 else influence_land(spread.zone, spread.steps, spread.need)
 	for territory in range(land.turf_points.size()):
-		var points: PackedVector2Array = land.turf_points[territory]
-		var colors := PackedColorArray()
-		colors.resize(points.size())
-		colors.fill(turf_color(territory, area))
-		RenderingServer.canvas_item_add_triangle_array(item, land.turf_indices[territory], points, colors)
+		if territory == contested and not split.is_empty():
+			fill_triangles(item, split.green, split.green_indices, Color(OUR_TURF, our_alpha))
+			fill_triangles(item, split.red, split.red_indices, Color(WAR_TURF, war_alpha))
+		else: fill_triangles(item, land.turf_points[territory], land.turf_indices[territory], turf_color(territory, area))
+	# Concentric rings, one per happy repair; the outermost is the influence's edge.
+	if not split.is_empty():
+		var rings: Array = split.rings
+		for index in range(rings.size()):
+			if rings[index].size() < 2: continue
+			if index < rings.size() - 1: draw_multiline(rings[index], Color(OUR_LINE, 0.35), 1.2, true)
+			else:
+				draw_multiline(rings[index], Color(0.02, 0.08, 0.04, 0.55), 4.0, true)
+				draw_multiline(rings[index], OUR_LINE, 2.0, true)
 	for pair in land.borders:
 		var sides: Array = pair.split("-")
 		var ours := [int(sides[0]) < area.unlocked, int(sides[1]) < area.unlocked]
@@ -227,10 +329,6 @@ func draw_map(area: Neighbourhood) -> void:
 		else:
 			var held := int(sides[0]) if int(sides[0]) != contested else int(sides[1])
 			draw_multiline(segments, Color(owner_colors(held).line, 0.75), 1.4, true)
-	var busy: Array = jobs.busy_homes()
-	for entry in area.homes:
-		var ours: bool = entry.zone < area.unlocked
-		house(px(entry.at), STATE_COLORS[entry.state] if ours else LOCKED_HOME, ours and entry.id in busy)
 	draw_shop(px(Neighbourhood.SHOP_AT))
 	draw_tower(px(Neighbourhood.MEGACORP_AT))
 	draw_set_transform(Vector2.ZERO)
@@ -274,18 +372,6 @@ func draw_campus() -> void:
 		var x := lot.position.x + lot.size.x * bay / 6.0
 		draw_line(Vector2(x, lot.position.y + 1.0), Vector2(x, lot.position.y + lot.size.y * 0.4), Color(1, 1, 1, 0.55), 0.8)
 		draw_line(Vector2(x, lot.end.y - 1.0), Vector2(x, lot.end.y - lot.size.y * 0.4), Color(1, 1, 1, 0.55), 0.8)
-
-## A household: walls and a pitched roof in its state colour; a white ring marks a card at the shop.
-func house(at: Vector2, color: Color, at_shop: bool) -> void:
-	if at_shop: draw_arc(at + Vector2(0, -2), 13.0, 0.0, TAU, 28, Color(1, 1, 1, 0.95), 2.0, true)
-	var dark := Color(0.06, 0.07, 0.08, 0.9)
-	var wall := Rect2(at + Vector2(-6, -1), Vector2(12, 8))
-	draw_rect(Rect2(wall.position + Vector2(1.5, 1.5), wall.size), Color(0, 0, 0, 0.35))
-	draw_rect(wall, color.lightened(0.15))
-	var roof := PackedVector2Array([at + Vector2(-8, -0.5), at + Vector2(0, -8.5), at + Vector2(8, -0.5)])
-	draw_colored_polygon(roof, color.darkened(0.2))
-	draw_polyline(PackedVector2Array([roof[0], roof[1], roof[2], wall.end - Vector2(0.5, 0), Vector2(wall.position.x + 0.5, wall.end.y), roof[0]]), dark, 1.0, true)
-	draw_rect(Rect2(at + Vector2(-1.6, 2.4), Vector2(3.2, 4.6)), dark)
 
 ## The shop: a teal workshop with a bench sign.
 func draw_shop(at: Vector2) -> void:
@@ -489,7 +575,7 @@ static func ground(at: Vector2, height: float, ctx: Dictionary) -> String:
 
 static func forested(at: Vector2, height: float, ctx: Dictionary) -> bool:
 	var uv := at / MAP_RECT.size
-	if in_town(uv) or near_any(at, ctx.homes, 22.0): return false
+	if in_town(uv) or near_any(at, ctx.clearings, 22.0): return false
 	var cover: float = ctx.noise.get_noise_2d(at.x * 1.6 + 40.0, at.y * 1.6)
 	if not (cover > 0.28 or (height > 0.2 and cover > -0.3)): return false
 	return not near_road(at, ctx.roads, 5.0)
@@ -518,11 +604,9 @@ static func build_geography() -> Dictionary:
 		var line := PackedVector2Array()
 		for point in river: line.append(px(point))
 		rivers.append(line)
-	var homes := PackedVector2Array()
-	for zone in Neighbourhood.ZONES:
-		for spot in zone.homes: homes.append(px(spot))
-	homes.append(px(Neighbourhood.SHOP_AT))
-	var ctx := {"noise": noise, "detail": detail, "lake": shore, "shore": closed_shore, "roads": roads, "homes": homes}
+	# Trees and roofs keep clear of the shop's marker.
+	var clearings := PackedVector2Array([px(Neighbourhood.SHOP_AT)])
+	var ctx := {"noise": noise, "detail": detail, "lake": shore, "shore": closed_shore, "roads": roads, "clearings": clearings}
 	# A jittered grid with the shore threaded through it, so facets follow the waterline.
 	var columns := GRID
 	var rows := roundi(GRID * MAP_RECT.size.y / MAP_RECT.size.x)
@@ -636,7 +720,7 @@ static func build_features(ctx: Dictionary, rng: RandomNumberGenerator, rivers: 
 					var at: Vector2 = from + along * distance + along.orthogonal() * side * setback
 					var uv := at / MAP_RECT.size
 					if not in_town(uv) or CAMPUS_GROUND.grow(0.01).has_point(uv) or rng.randf() < 0.18: continue
-					if Geometry2D.is_point_in_polygon(at, ctx.lake) or near_any(at, ctx.homes, 16.0) or near_any(at, roofs, 10.5): continue
+					if Geometry2D.is_point_in_polygon(at, ctx.lake) or near_any(at, ctx.clearings, 16.0) or near_any(at, roofs, 10.5): continue
 					if near_road(at, ctx.roads, 4.0) or rivers.any(func(river): return near_polyline(at, river, 8.0)): continue
 					roofs.append(at)
 					var tint: Color = ROOFS[rng.randi() % ROOFS.size()]
@@ -661,7 +745,7 @@ static func build_features(ctx: Dictionary, rng: RandomNumberGenerator, rivers: 
 			var kind := ground(at, height, ctx)
 			if near_any(at, roofs, 9.0) or rivers.any(func(river): return near_polyline(at, river, 5.0)): continue
 			if kind == "forest" and rng.randf() < 0.82: pine(points, colors, at, rng.randf_range(0.8, 1.2), shadow)
-			elif kind in ["grass", "lawn"] and not near_road(at, ctx.roads, 3.0) and not near_any(at, ctx.homes, 12.0):
+			elif kind in ["grass", "lawn"] and not near_road(at, ctx.roads, 3.0) and not near_any(at, ctx.clearings, 12.0):
 				var chance := 0.1 if in_town(at / MAP_RECT.size) else 0.05
 				if rng.randf() < chance: round_tree(points, colors, at, rng.randf_range(0.8, 1.15), shadow)
 		y += spacing

@@ -4,6 +4,8 @@ const RepairStatus = preload("res://scripts/repair_status.gd")
 const DEBUG_SETTINGS := "user://bench_debug.cfg"
 const REPAIR_SPEED_SETTINGS := "user://bench_repair_speeds.cfg"
 const LIGHT_SETTINGS := "user://bench_lighting.cfg"
+const MAP_SETTINGS := "user://bench_map.cfg"
+const NeighbourhoodMap = preload("res://scripts/neighbourhood_map.gd")
 ## The debug Lighting slider's range; `day_cycle.gd` clamps to the same.
 const LIGHT_RANGE := Vector2(0.2, 1.6)
 ## Frames-per-second readout, top right, refreshed this often (seconds).
@@ -43,10 +45,13 @@ signal debug_connector_requested
 signal debug_glue_requested
 signal debug_fix_return_requested
 signal debug_kit_out_requested
+signal debug_ladder_requested
 signal debug_advance_clock_requested
 signal debug_repair_speed_changed(id: String, multiplier: float)
 signal debug_glue_soft_time_changed(seconds: float)
 signal debug_light_changed(level: float)
+## The map's green turf and contested red opacities (0 to 1) changed in the Map section.
+signal debug_turf_opacity_changed(ours: float, war: float)
 
 var inspect_button: Button
 var flip_button: Button
@@ -90,6 +95,9 @@ var build_hint := false
 var light_slider: HSlider
 var light_value: Label
 var light_settings_path := LIGHT_SETTINGS
+var turf_sliders: Dictionary = {}
+var turf_values: Dictionary = {}
+var map_settings_path := MAP_SETTINGS
 var fps_label: Label
 var fps_elapsed := 0.0
 var tool_overlay: ColorRect
@@ -238,6 +246,8 @@ func _ready() -> void:
 	make_button("Fix card and return it (paid)", cleaning_column).pressed.connect(func(): debug_fix_return_requested.emit())
 	# Buys every tool, upgrade and expansion and sets the equipment down by the repair desk.
 	make_button("Kit out shop (buy and place everything)", cleaning_column).pressed.connect(func(): debug_kit_out_requested.emit())
+	# Reposts the board as the seeded job ladder: one fault, two, three, then glued shut.
+	make_button("Post job ladder (seeded board)", cleaning_column).pressed.connect(func(): debug_ladder_requested.emit())
 	var assembly_section := build_menu_section("assembly", "Assembly", true)
 	debug_disassemble_button = make_button("Disassemble GPU", assembly_section)
 	debug_disassemble_button.visible = OS.is_debug_build()
@@ -274,6 +284,7 @@ func _ready() -> void:
 	cleaning_column.add_child(repair_toggle)
 	build_repair_speed_controls(build_menu_section("speeds", "Repair speeds", true))
 	build_light_controls(build_menu_section("lighting", "Lighting", true))
+	build_map_controls(build_menu_section("map", "Map", true))
 	build_fps_counter()
 	status_label = Label.new()
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -477,6 +488,59 @@ func load_light_level() -> void:
 	if not (value is float or value is int): return
 	show_light_level(clampf(float(value), LIGHT_RANGE.x, LIGHT_RANGE.y))
 	debug_light_changed.emit(light_slider.value)
+
+## Debug opacity of the neighbourhood map's turf tints: the shop's green (its zones and the
+## influence circle) and the contested zone's red, on the N map and the wall screen alike.
+func build_map_controls(parent: Control) -> void:
+	for entry in [["ours", "Green turf", NeighbourhoodMap.our_alpha], ["war", "Red turf", NeighbourhoodMap.war_alpha]]:
+		var id: String = entry[0]
+		var row := HBoxContainer.new()
+		parent.add_child(row)
+		var label := Label.new()
+		label.text = entry[1]
+		label.custom_minimum_size.x = 140
+		row.add_child(label)
+		var slider := HSlider.new()
+		slider.name = "TurfOpacity_" + id
+		slider.min_value = 0.0
+		slider.max_value = 1.0
+		slider.step = 0.01
+		slider.value = entry[2]
+		slider.focus_mode = Control.FOCUS_NONE
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		slider.custom_minimum_size.x = 180
+		row.add_child(slider)
+		var value := Label.new()
+		value.custom_minimum_size.x = 58
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		value.text = "%d%%" % roundi(slider.value * 100.0)
+		row.add_child(value)
+		turf_sliders[id] = slider
+		turf_values[id] = value
+		slider.value_changed.connect(func(_value: float):
+			apply_turf_opacity()
+			var settings := ConfigFile.new()
+			for key in turf_sliders: settings.set_value("turf", key, turf_sliders[key].value)
+			settings.save(map_settings_path))
+	var hint := Label.new()
+	hint.text = "Opacity of your green turf and influence, and of the contested red. Saved between runs."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 13)
+	parent.add_child(hint)
+
+func apply_turf_opacity() -> void:
+	for id in turf_sliders: turf_values[id].text = "%d%%" % roundi(turf_sliders[id].value * 100.0)
+	debug_turf_opacity_changed.emit(turf_sliders.ours.value, turf_sliders.war.value)
+
+## Applies saved turf opacities, if any (play only; fixtures keep the defaults).
+func load_turf_opacity() -> void:
+	var settings := ConfigFile.new()
+	if not OS.is_debug_build() or settings.load(map_settings_path) != OK: return
+	for id in turf_sliders:
+		var value: Variant = settings.get_value("turf", id, turf_sliders[id].value)
+		if value is float or value is int: turf_sliders[id].set_value_no_signal(clampf(float(value), 0.0, 1.0))
+	apply_turf_opacity()
 
 ## Top-right frame-rate readout, above every other layer (build view, closeups, day fades).
 func build_fps_counter() -> void:

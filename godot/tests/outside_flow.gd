@@ -172,6 +172,19 @@ func run() -> void:
 	expect(is_equal_approx(jobs.shop_minutes, 1440.0 + Jobs.OPENING_MINUTE), "After midnight the shop did not open that morning")
 	jobs.shop_minutes = Jobs.OPENING_MINUTE + 60.0
 
+	# The retro cash register stands on the counter's back bay, clear of the hatch and the glass,
+	# keys toward the room.
+	var till: Node3D = hatch.get_node("CashRegister")
+	var till_box := AABB()
+	var meshes: Array = till.find_children("*", "MeshInstance3D", true, false)
+	for index in range(meshes.size()):
+		var part: AABB = meshes[index].global_transform * meshes[index].get_aabb()
+		till_box = part if index == 0 else till_box.merge(part)
+	expect(meshes.size() > 20 and absf(till_box.position.y - Room.SILL_Y) < 0.02 and till_box.position.x > Room.WALL_X.x - Room.COUNTER_DEPTH and
+		till_box.end.x < Room.WALL_X.x - 0.1 and till_box.end.z < Room.HATCH_Z.x - 0.2 and till_box.position.z > Room.WINDOW_Z.x,
+		"The cash register was not on the counter's back bay: %s" % till_box)
+	await stand(bench, Vector3(26.5, -4.43, -11.0), Vector3(31.5, -0.2, -12.9))
+	await capture("outside-cash-register")
 	# The roller shutter: distinct opening and closing recordings on its own channel, each fitting
 	# the motion; muting silences both.
 	await stand(bench, Vector3(26.0, -4.43, -7.0), Vector3(Room.WALL_X.x, 1.0, -7.0))

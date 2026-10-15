@@ -94,6 +94,18 @@ const TIP_SHARE := Vector2(0.1, 0.25)
 const MIN_TIP := 2
 ## How a customer remembers each fault after it was put right.
 const REMEMBERED := {"dust": "clogged fan", "paste": "dried paste", "bearing": "grinding fan", "connector": "flaky connector"}
+## Reproducible boards (`reseed`). Launched with `-- --seed=N`, every job roll comes from N: the
+## board, faults, brands, symptoms, notes, households, people, tips and each card's dust.
+## `-- --ladder` posts LADDER's cards first, easiest first, then rolls as usual; it seeds with
+## LADDER_SEED unless --seed is given.
+const LADDER_SEED := 1041
+## Progressively harder cards: one fault, two, all three, then all three on a customer's
+## megacorp card with its fan screws glued shut.
+const LADDER := [
+	{"faults": ["dust"], "source": "tech"},
+	{"faults": ["dust", "paste"], "source": "tech"},
+	{"faults": ["dust", "paste", "bearing"], "source": "tech"},
+	{"faults": ["dust", "paste", "bearing"], "source": "customer", "glued": true}]
 
 var bench: Node3D
 var box: Node3D
@@ -123,6 +135,8 @@ var techs := TechReputation.new()
 var megacorp_glue := false
 ## The last customer rolled, so the next one looks different.
 var last_person := {}
+## LADDER cards not posted yet; the board takes these before rolling.
+var ladder_left: Array = []
 var kaching_audio: AudioStreamPlayer
 var tip_audio: AudioStreamPlayer
 var muted := false
@@ -133,6 +147,14 @@ func configure(world: Node3D, delivery_box: Node3D, empty_bench: bool) -> void:
 	bench = world
 	box = delivery_box
 	rng.randomize()
+	var args := OS.get_cmdline_user_args()
+	if "--ladder" in args: ladder_left = LADDER.duplicate(true)
+	var seeded := LADDER_SEED if "--ladder" in args else -1
+	for arg in args:
+		if arg.begins_with("--seed=") and arg.get_slice("=", 1).is_valid_int(): seeded = arg.get_slice("=", 1).to_int()
+	if seeded >= 0:
+		rng.seed = seeded
+		bench.cleaning.dust_rng.seed = seeded
 	megacorp_glue = bench.progression_enabled
 	kaching_audio = AudioStreamPlayer.new()
 	kaching_audio.name = "PaymentSound"
@@ -146,12 +168,7 @@ func configure(world: Node3D, delivery_box: Node3D, empty_bench: bool) -> void:
 	tip_audio.volume_db = TIP_GAIN_DB
 	tip_audio.bus = AudioMix.TIP
 	add_child(tip_audio)
-	if bench.progression_enabled:
-		offers.append(make_exterior_job())
-		offers.append(make_job(["paste"], "tech"))
-		offers.append(make_job(["bearing"], "customer"))
-	else:
-		for index in range(OFFER_COUNT): offers.append(make_job([], "tech" if index == 0 else ""))
+	post_board()
 	if empty_bench:
 		bench.gpu.visible = false
 	else:
@@ -167,6 +184,47 @@ func configure(world: Node3D, delivery_box: Node3D, empty_bench: bool) -> void:
 	bench.paste.consumed.connect(record_use)
 	bench.bearing.consumed.connect(record_use)
 	changed.emit()
+
+## The opening board. Progression opens on the starter jobs; otherwise the first request is a
+## tech referral. A ladder replaces either with its cards.
+func post_board() -> void:
+	offers.clear()
+	if bench.progression_enabled and ladder_left.is_empty():
+		offers.append(make_exterior_job())
+		offers.append(make_job(["paste"], "tech"))
+		offers.append(make_job(["bearing"], "customer"))
+	while offers.size() < offer_count():
+		offers.append(make_job([], "tech" if offers.is_empty() and ladder_left.is_empty() else ""))
+
+## Starts the board over from `value`: the same seed posts the same requests in the same order,
+## and they come in with the same dust. With `ladder`, LADDER's cards come first. Only between
+## jobs, so nothing on the bench is lost.
+func reseed(value: int, ladder := false) -> bool:
+	if not queue.is_empty(): return false
+	rng.seed = value
+	bench.cleaning.dust_rng.seed = value
+	brand_bag.clear()
+	last_brand = ""
+	last_person = {}
+	next_id = 1041
+	ladder_left = LADDER.duplicate(true) if ladder else []
+	post_board()
+	last_refusal = ""
+	changed.emit()
+	return true
+
+## The next LADDER card as a request; `job.ladder` is its step, from 1. Only the last step comes
+## glued, and on a megacorp card.
+func next_rung() -> Dictionary:
+	var rung: Dictionary = ladder_left.pop_front()
+	var job := make_job(rung.faults, rung.source)
+	job.ladder = LADDER.size() - ladder_left.size()
+	job.glued = []
+	if rung.get("glued", false):
+		job.brand = Neighbourhood.MEGACORP
+		job.model = job.brand + " " + MODEL
+		job.glued = bench.service.fan_screws.duplicate()
+	return job
 
 func _process(delta: float) -> void:
 	shop_minutes += delta * SHOP_MINUTES_PER_SECOND
@@ -239,6 +297,7 @@ func next_brand() -> String:
 ## comes from a household in the shop's zone (`home`); a rolled customer becomes a tech
 ## referral when no household is free to call.
 func make_job(faults: Array = [], source := "") -> Dictionary:
+	if faults.is_empty() and source == "" and not ladder_left.is_empty(): return next_rung()
 	var kinds: Array[String] = []
 	kinds.assign(faults if not faults.is_empty() else roll_faults())
 	var rolled := source == ""

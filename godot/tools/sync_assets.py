@@ -11,7 +11,7 @@ ASSETS = REPO / 'godot/assets'
 
 def main():
     sources = ['models/gpu.glb', 'models/repair-shop.glb', 'models/shop-interior.glb', 'models/outdoor-scenery.glb',
-               'models/visitor.glb']
+               'models/visitor.glb', 'models/cash-register.glb']
     # Audio is authored directly in Godot; retain its hashes in the manifest.
     audio = ['godot/assets/manual-screwdriver.wav', 'godot/assets/cleaning-complete.ogg']
     hashes = {}
