@@ -49,7 +49,7 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	await process_frame
-	expect(hud.menu_sections.size() == 7 and hud.menu_sections.values().all(func(panel): return not panel.is_visible_in_tree()), "Menu did not start with seven collapsed subpanels")
+	expect(hud.menu_sections.size() == 8 and hud.menu_sections.values().all(func(panel): return not panel.is_visible_in_tree()), "Menu did not start with eight collapsed subpanels")
 	expect(hud.cleaning_panel.get_global_rect().end.y <= root.get_visible_rect().end.y, "Menu extends below the window")
 	await capture("debug-menu-collapsed")
 	await click_header(hud.menu_section_buttons.sound)

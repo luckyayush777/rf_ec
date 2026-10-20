@@ -156,6 +156,15 @@ func set_sealed(ids: Array) -> void:
 	working = false
 	changed.emit()
 
+## Screws still glued, for a saved game; softened glue loads hard again.
+func save_state() -> Dictionary:
+	return {"sealed": sealed.duplicate(), "initial": initial}
+
+func load_state(data: Dictionary) -> void:
+	set_sealed(data.get("sealed", sealed).filter(func(id): return seals.has(id)))
+	initial = maxi(sealed.size(), data.get("initial", initial))
+	changed.emit()
+
 func is_sealed(id: String) -> bool:
 	return id in sealed
 

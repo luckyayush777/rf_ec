@@ -16,4 +16,4 @@ Walk around the workshop, inspect and disassemble the GPU, select tools from the
 
 The runtime project is entirely under `godot/`. Blender sources and exports live in `models/`; Python authoring scripts live in `scripts/blender/`. Run `python godot/tools/sync_assets.py` after exporting model changes. Audio is maintained directly in `godot/assets/`.
 
-There is no backend, save system or deployment workflow. Heat and FPS are gameplay simulations. See the Godot README for current limitations and test commands.
+There is no backend or deployment workflow; games save locally (F5, plus an autosave each morning). Heat and FPS are gameplay simulations. See the Godot README for current limitations and test commands.

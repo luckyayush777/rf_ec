@@ -397,8 +397,7 @@ func accept(id: int) -> bool:
 		var tech := is_tech(job)
 		var regular := regular_text(job)
 		if not tech: roll_person(job)
-		box.deliver("JOB #%d  /  %s\n710  /  2GB DDR3\nANTI-STATIC PACKED" % [job.id, job.customer], job.brand,
-			fault_labels(job.faults) if tech else [], "" if tech else job.complaint, job.get("signature", ""))
+		pack(job)
 		# First-person play receives it at the window; legacy fixtures keep the desk drop.
 		# Customers walk their own card up to the hatch; a tech's comes through the trade slot.
 		var hatch: Node3D = bench.get("delivery_window")
@@ -410,6 +409,13 @@ func accept(id: int) -> bool:
 		changed.emit()
 		return true
 	return false
+
+## Packs the card's box: its label and paperwork (the tech's tag or the customer's note). With
+## `drop` it falls onto its desk spot; a loaded game sets it there at once.
+func pack(job: Dictionary, drop := true) -> void:
+	var tech := is_tech(job)
+	box.deliver("JOB #%d  /  %s\n710  /  2GB DDR3\nANTI-STATIC PACKED" % [job.id, job.customer], job.brand,
+		fault_labels(job.faults) if tech else [], "" if tech else job.complaint, job.get("signature", ""), drop)
 
 ## A customer's household sends one of its members with the card: a random person, never the
 ## spitting image of the last one, named with the household's family name.
@@ -704,3 +710,97 @@ static func clock_text(minutes: float) -> String:
 ## "****-" for four of five stars, in plain characters for the mono terminal font.
 static func stars_text(stars: int) -> String:
 	return "*".repeat(stars) + "-".repeat(5 - stars)
+
+# --- Saved games (save_game.gd) ----------------------------------------------------------------
+
+## The money, clock, board, bench queue and ledger, plus both RNGs so a seeded board carries on
+## where it was. Jobs are stored as plain data (the bill of materials as its `used` amounts).
+func save_state() -> Dictionary:
+	var dust_rng: RandomNumberGenerator = bench.cleaning.dust_rng
+	return {"balance": balance, "shop_minutes": shop_minutes, "labor_rate": labor_rate, "next_id": next_id,
+		"offers": offers.map(stored_job), "queue": queue.map(stored_job), "ledger": ledger.duplicate(true),
+		"last_result": last_result.duplicate(true), "brand_bag": brand_bag.duplicate(), "last_brand": last_brand,
+		"last_person": last_person.duplicate(), "ladder_left": ladder_left.duplicate(true),
+		"rng": [rng.seed, rng.state], "dust_rng": [dust_rng.seed, dust_rng.state]}
+
+## Applies saved jobs over a fresh shop; every missing key keeps the fresh value. A scenario may
+## give a `card` recipe instead of a saved `queue` ({faults, source, brand, glued: "fan"/"all",
+## stage: "boxed"/"bench"}). Without saved `offers` the board is posted afresh, after the queue
+## and the neighbourhood, so it counts their households and slots.
+func load_state(data: Dictionary) -> void:
+	balance = data.get("balance", balance)
+	shop_minutes = float(data.get("shop_minutes", shop_minutes))
+	labor_rate = clampi(data.get("labor_rate", labor_rate), LABOR_RANGE.x, LABOR_RANGE.y)
+	next_id = data.get("next_id", next_id)
+	brand_bag.assign(data.get("brand_bag", brand_bag).filter(func(brand): return brand in GpuStyle.BRANDS))
+	last_brand = data.get("last_brand", last_brand)
+	last_person = data.get("last_person", last_person)
+	ladder_left = data.get("ladder_left", ladder_left)
+	for pair in [["rng", rng], ["dust_rng", bench.cleaning.dust_rng]]:
+		var saved: Array = data.get(pair[0], [])
+		if saved.size() == 2:
+			pair[1].seed = saved[0]
+			pair[1].state = saved[1]
+	ledger.assign(data.get("ledger", ledger))
+	last_result = data.get("last_result", last_result)
+	if data.has("queue"):
+		queue.assign(data.queue.map(restored_job).slice(0, MAX_QUEUE))
+	elif data.has("card"):
+		queue.assign([card_from(data.card)])
+	if data.has("offers"):
+		offers.assign(data.offers.map(restored_job))
+		while offers.size() < offer_count(): offers.append(make_job())
+	else: post_board()
+	last_refusal = ""
+	changed.emit()
+
+## A job as saved: plain data only.
+func stored_job(job: Dictionary) -> Dictionary:
+	var saved := job.duplicate(true)
+	saved.bom = job.bom.used.duplicate()
+	return saved
+
+## A saved job made whole again: its bill of materials rebuilt, faults and glued screws the game
+## no longer knows dropped, and anything missing given a fresh job's value.
+func restored_job(saved: Dictionary) -> Dictionary:
+	var job := saved.duplicate(true)
+	var bom := Materials.new()
+	var used: Dictionary = saved.get("bom", {})
+	for item in used:
+		if Materials.CATALOG.has(item): bom.add(item, float(used[item]))
+	job.bom = bom
+	var faults: Array[String] = []
+	for kind in saved.get("faults", []):
+		if FAULTS.has(kind): faults.append(kind)
+	job.faults = faults
+	var screws: Array = bench.service.fan_screws + bench.service.cooler_screws
+	job.glued = saved.get("glued", []).filter(func(id): return id in screws)
+	var brand: String = saved.get("brand", "")
+	if brand not in GpuStyle.BRANDS: brand = GpuStyle.BRANDS[0]
+	job.brand = brand
+	job.model = brand + " " + MODEL
+	if neighbourhood.home(saved.get("home", "")).is_empty(): job.home = ""
+	if not job.has("id"):
+		job.id = next_id
+		next_id += 1
+	var fresh := {"state": "offer", "accepted_at": -1.0, "unboxed_at": -1.0, "complaint": "fix it", "customer": "Walk-in", "pay": 0}
+	for key in fresh:
+		if not job.has(key): job[key] = fresh[key]
+	if job.get("source", "") not in ["tech", "customer"]: job.source = "tech"
+	if not is_tech(job) and not job.has("quote"):
+		job.quote = DIAGNOSIS_FEE + faults.reduce(func(total, kind): return total + FAULTS[kind].pay, 0)
+	return job
+
+## A scenario's card, rolled through `make_job` and already accepted.
+func card_from(recipe: Dictionary) -> Dictionary:
+	var job := make_job(recipe.get("faults", []), recipe.get("source", ""))
+	if recipe.get("brand", "") in GpuStyle.BRANDS:
+		job.brand = recipe.brand
+		job.model = job.brand + " " + MODEL
+	var glued: String = recipe.get("glued", "")
+	job.glued = bench.service.fan_screws.duplicate() if glued == "fan" else bench.service.fan_screws + bench.service.cooler_screws if glued == "all" else []
+	job.state = "bench" if recipe.get("stage", "boxed") == "bench" else "boxed"
+	job.accepted_at = shop_minutes
+	if job.state == "bench": job.unboxed_at = shop_minutes
+	if not is_tech(job): roll_person(job)
+	return job

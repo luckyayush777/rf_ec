@@ -692,5 +692,42 @@ func set_fresh() -> void:
 	quality = evaluate()
 	changed.emit()
 
+## Both faces cell by cell (each layer as base64 float32), plus the contact result, for a saved
+## game. Paste is cheap to keep exactly, unlike the dust masks.
+func save_state() -> Dictionary:
+	var saved := {"cells": N, "dried": dried, "quality": quality, "report": report.duplicate(), "faces": {}}
+	for id in faces:
+		var layers := {}
+		for layer in ["glaze", "crust", "gum", "film", "paste"]: layers[layer] = Marshalls.raw_to_base64(faces[id][layer].to_byte_array())
+		saved.faces[id] = {"layers": layers, "initial": faces[id].initial, "clean": faces[id].clean}
+	return saved
+
+## Restores saved faces; a save from a different grid size falls back to old dried compound or a
+## fresh bond line by its `dried` flag. Seated follows the heatsink, restored first.
+func load_state(data: Dictionary) -> void:
+	var restored := {}
+	var whole: bool = data.get("cells", 0) == N
+	for id in faces:
+		var face: Dictionary = data.get("faces", {}).get(id, {})
+		restored[id] = {}
+		for layer in ["glaze", "crust", "gum", "film", "paste"]:
+			var values := Marshalls.base64_to_raw(face.get("layers", {}).get(layer, "")).to_float32_array()
+			if values.size() != N * N: whole = false
+			restored[id][layer] = values
+	if not whole:
+		if data.get("dried", true): reset_dried()
+		else: set_fresh()
+		return
+	for id in faces:
+		faces[id].merge(restored[id], true)
+		faces[id].initial = float(data.faces[id].get("initial", residue(id)))
+		faces[id].clean = data.faces[id].get("clean", false)
+		refresh(id)
+	dried = data.get("dried", true)
+	seated = "cooler-assembly" not in bench.service.removed
+	report = data.get("report", {})
+	quality = data.get("quality", evaluate())
+	changed.emit()
+
 func _exit_tree() -> void:
 	if jingle != null: jingle.stop()

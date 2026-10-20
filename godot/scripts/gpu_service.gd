@@ -189,6 +189,12 @@ func debug_reassemble(anywhere := false) -> bool:
 ## Places an upright assembly with its right edge at right_edge, centred on z, resting on the
 ## surface at top (the same 0.025 clearance as player placement). Returns its left edge.
 func debug_place_assembly(id: String, right_edge: float, z: float, top: float) -> float:
+	var left := lay_out(id, right_edge, z, top)
+	removed.append(id)
+	assembly_detached.emit(id)
+	return left
+
+func lay_out(id: String, right_edge: float, z: float, top: float) -> float:
 	var part: Node3D = contract.objects[id]
 	var home: Transform3D = contract.objects["gpu"].global_transform * contract.homes["cooler-assembly"].transform
 	if id == "fan-assembly": home *= contract.homes[id].transform
@@ -197,9 +203,58 @@ func debug_place_assembly(id: String, right_edge: float, z: float, top: float) -
 	part.visible = true
 	var bounds: AABB = part.global_transform * Contract.bounds_in(part)
 	part.global_position += Vector3(right_edge - bounds.end.x, top + 0.025 - bounds.position.y, z - bounds.get_center().z)
-	removed.append(id)
-	assembly_detached.emit(id)
 	return right_edge - bounds.size.x
+
+## What is off the card, for a saved game: removed screws (they rest in the tray), stored
+## assemblies, the cable, and each detached assembly's pose in RepairDesk space. A screw half
+## turned counts as where it started; an assembly in hand is laid out beside the card on load.
+func save_state(desk: Node3D) -> Dictionary:
+	var poses := {}
+	for id in removed:
+		if rules.parts.get(id, {}).get("kind") == "assembly" and id not in stored and id != held_part:
+			poses[id] = desk.global_transform.affine_inverse() * contract.objects[id].global_transform
+	return {"removed": removed.duplicate(), "stored": stored.duplicate(), "cable_connected": cable_connected, "poses": poses}
+
+## Takes the assembled card apart to a saved state: the heatsink before the fan (it is the fan's
+## home parent), screws into their tray slots and the cable to its pose. Emits no seating
+## signals; the paste and bearing restore their own state.
+func load_state(data: Dictionary, desk: Node3D) -> void:
+	var saved: Array = data.get("removed", [])
+	var stored_ids: Array = data.get("stored", [])
+	var poses: Dictionary = data.get("poses", {})
+	audio.stop()
+	active_screw = ""
+	turns.clear()
+	held_part = ""
+	stored.clear()
+	removed.clear()
+	var mat: MeshInstance3D = world.get_node("RepairDesk/Mat")
+	var card: AABB = contract.objects["gpu"].global_transform * Contract.bounds_in(contract.objects["gpu"])
+	var edge := card.position.x - DEBUG_LAYOUT_GAP
+	for id in ["cooler-assembly", "fan-assembly"]:
+		if id not in saved: continue
+		var part: Node3D = contract.objects[id]
+		if id in stored_ids:
+			part.reparent(world, true)
+			part.visible = false
+			part.global_position = Vector3(0, -100, 0)
+			stored.append(id)
+		elif poses.get(id) is Transform3D:
+			part.reparent(world, true)
+			part.global_transform = desk.global_transform * poses[id]
+			part.visible = true
+		else:
+			edge = lay_out(id, edge, card.get_center().z, (mat.global_transform * mat.get_aabb()).end.y) - DEBUG_LAYOUT_GAP
+		removed.append(id)
+	for id in fan_screws + cooler_screws:
+		if id not in saved: continue
+		var screw: Node3D = contract.objects[id]
+		screw.reparent(world, true)
+		screw.global_transform = tray_slot(id, screw)
+		removed.append(id)
+	cable_connected = data.get("cable_connected", true)
+	apply_cable_pose(0.0 if cable_connected else 1.0)
+	changed.emit()
 
 ## A removed screw's resting place in the desk tray: fan screws in the FAN row, cooler screws in
 ## the COOLER row. Slots are authored in RepairDesk space so they follow the desk.

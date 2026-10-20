@@ -62,6 +62,15 @@ func record(report: Dictionary) -> Array:
 	points += earned(report)
 	return NETWORK.slice(before, joined())
 
+## The pool and its counts, for a saved game; who has joined follows from the points.
+func save_state() -> Dictionary:
+	return {"points": points, "returned": returned, "good": good}
+
+func load_state(data: Dictionary) -> void:
+	points = maxi(0, data.get("points", points))
+	returned = maxi(0, data.get("returned", returned))
+	good = maxi(0, data.get("good", good))
+
 ## What brings the next tech in, for the map's progress line; empty once every tech has joined.
 func next_unlock() -> Dictionary:
 	if joined() >= NETWORK.size(): return {}

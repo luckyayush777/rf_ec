@@ -20,6 +20,7 @@ const Glue = preload("res://scripts/gpu_glue.gd")
 const NeighbourhoodMap = preload("res://scripts/neighbourhood_map.gd")
 const MapDisplay = preload("res://scripts/map_display.gd")
 const RefitFeedback = preload("res://scripts/refit_feedback.gd")
+const SaveGame = preload("res://scripts/save_game.gd")
 ## The parcel rides low in both hands, tilted so its lid (and paperwork) faces the player.
 ## Drawn a little smaller and close, so it neither fills the view nor sinks into the desk.
 ## (0.8 scale, tilted 0.45 rad about X.)
@@ -341,6 +342,34 @@ func _ready() -> void:
 	placement_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(placement_marker)
 	placement_marker.hide()
+	hud.save_requested.connect(func(): quicksave())
+	hud.load_requested.connect(load_game)
+	if get_tree().current_scene == self and progression_enabled:
+		hud.show_saves(true)
+		boot_save.call_deferred()
+
+## Product play: a load carried across the scene reload, or one asked for on the command line.
+func boot_save() -> void:
+	var status := SaveGame.boot(self)
+	if status != "": hud.set_status(status)
+	hud.refresh_saves()
+
+## F5 and the Saves menu.
+func quicksave() -> void:
+	if not saves_enabled(): return
+	var problem := SaveGame.save_slot(self, SaveGame.QUICKSAVE, "Quicksave")
+	hud.set_status(problem if problem != "" else "Saved: %s. F9 loads it." % RepairJobs.clock_text(jobs.shop_minutes))
+	hud.refresh_saves()
+
+## F9 and the Saves menu: restarts the scene with `path` loaded (empty: a new game).
+func load_game(path: String) -> void:
+	if not saves_enabled(): return
+	var problem := SaveGame.request_load(self, path)
+	if problem != "": hud.set_status(problem)
+
+## Saving and loading reload the running scene, so they belong to product play only.
+func saves_enabled() -> bool:
+	return progression_enabled and get_tree().current_scene == self
 
 func near_node(node: Node3D) -> bool:
 	return camera_rig.legacy_test_mode or camera_rig.camera.global_position.distance_to(node.global_position) <= camera_rig.REACH
@@ -514,6 +543,13 @@ func cancel_press() -> void:
 	service_press = false
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Quicksave and quickload work from anywhere: build view, focus, the computer.
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_F5, KEY_F9] and saves_enabled():
+		# Handled first: a load takes this scene out of the tree straight away.
+		get_viewport().set_input_as_handled()
+		if event.physical_keycode == KEY_F5: quicksave()
+		else: load_game(SaveGame.slot_path(SaveGame.QUICKSAVE))
+		return
 	if build_view != null and build_view.active:
 		build_view.handle_input(event)
 		get_viewport().set_input_as_handled()
@@ -750,7 +786,10 @@ func end_day() -> void:
 	thermal_viewer.aiming = false
 	await day_cycle.end_day()
 	refresh_ui()
-	hud.set_status("Day %d, 09:00. The shop is open." % jobs.day())
+	# Each morning is a restore point (Escape > Saves > Load autosave).
+	var autosaved := saves_enabled() and SaveGame.save_slot(self, SaveGame.AUTOSAVE, "Start of day %d" % jobs.day()) == ""
+	if autosaved: hud.refresh_saves()
+	hud.set_status("Day %d, 09:00. The shop is open.%s" % [jobs.day(), " Autosaved." if autosaved else ""])
 
 func pick_gpu(screen_position: Vector2) -> void:
 	var hit: Dictionary = picker.hit_at(screen_position)

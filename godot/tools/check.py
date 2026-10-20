@@ -29,6 +29,7 @@ SUITES = {
     'neighbourhood': ['neighbourhood_flow', 'billing_flow'],
     'refit': ['refit_feedback_flow', 'fan_bearing_flow'],
     'ladder': ['job_ladder_flow'],
+    'save': ['save_flow'],
 }
 
 

@@ -80,11 +80,51 @@ Developed and checked with **Godot 4.7.2**, using **GDScript and the Compatibili
 | Return equipped tool | Q, also inside a service close-up (the part stays in hand and the close-up stays open). With a part in one hand and a tool in the other, Q returns the tool first; press Q again to return or refit the part. The thermal camera returns to its desk stand, other tools to the toolbox. |
 | Debug clean/disassemble and dust highlight | Tab to release mouse and open the debug cleaning menu |
 | Toggle sound | M |
+| Save / load | F5 saves (quicksave), F9 loads it; works in build view, focus and at the PC. **Escape → Saves** also loads this morning's autosave, starts a new game or jumps to a scenario. See [Saves and scenarios](#saves-and-scenarios). |
 
 This controller targets desktop keyboard/mouse. The centred ray is depth-tested:
 hidden screws and memory cannot be picked through another surface. Most room props
 are fixed scenery; the GPU, service assemblies and three tools are the supported
 pickup objects. There is no jumping or free physics throwing.
+
+## Saves and scenarios
+
+Saving works the same in the editor's Play as in an exported game: no build is needed.
+Saves are files in the user data folder (`user://saves/`; on Windows
+`%APPDATA%\Godot\app_userdata\BENCH - GPU Repair\saves\`), so they survive stopping
+the game and changing the code.
+
+- **F5** writes the quicksave and **F9** loads it. Saving waits until nothing is moving
+  (a lift, a screw turn, unboxing, the end-of-day fade).
+- Walking out of the front door writes the **autosave**: each morning is a restore point.
+- **Escape → Saves** shows both slots, **New game**, and the **scenarios**: set moments to jump
+  straight into for playtesting (a tight budget, a dried-paste card on the bench, a
+  three-fault card in a kitted-out shop, a glued CSI card, one return from Old Town, one
+  good repair from a new tech, closing time).
+
+Loading restarts the scene and applies the file to a fresh shop, so anything a file leaves
+out keeps a new game's value. A save keeps the shop exactly: money, clock, labour rate, the
+board, the bench card, the ledger, households, tech reputation, purchases, expansions,
+where every piece of equipment stands, your position and the job RNG (a seeded board carries
+on where it was). The card on the bench keeps its **coarse** repair state: which parts are
+off and where they lie, screws in the tray, the cable, which parts are dust-free, the paste
+cell by cell, the bearing's shaft and oil, and the glue still on. Dust patterns,
+half-finished strokes, softened glue and an opened fan reset to the start of that step;
+tools go back in the roll, and a held or tested card goes back in its holder. A boxed card
+waits in its box on the desk.
+
+Scenarios are partial saves in `scenarios/*.cfg` (Godot's ConfigFile text): only what differs
+from a new game, plus shortcuts a real save never writes: `[shop] kit_out=true` (the debug
+kit-out), `owned=[...]` (equipment without a saved spot is set beside the repair desk) and a
+`[jobs] card={"faults": [...], "source": "tech"|"customer", "brand": "CSI", "glued": "fan"|"all",
+"stage": "boxed"|"bench"}` recipe. A household needs only `stars` for its colour. To make a
+new one, copy a scenario, or press F5 at the moment you want and copy the quicksave from the
+user folder into `scenarios/`, trimming what does not matter. `--suite save` loads every
+scenario, so a code change that breaks one fails the checks.
+
+Launch straight into a save with user args after `--`: `--load=quicksave` (or `autosave`) or
+`--scenario=02_paste_job`. In the editor, set them under **Project Settings → Editor → Run →
+Main Run Args**.
 
 ## Repair jobs
 
@@ -165,11 +205,11 @@ Which faults is uniform. Adding a fault type keeps the same *r*, so many-fault c
 get rarer still (with four types: 62.1 / 24.5 / 9.6 / 3.8%). Every card has at least
 one fault, and everything not rolled starts healthy: clean, freshly pasted, oiled.
 A tech pays $40 for dust, $60 for paste and $45 for the bearing they diagnosed.
-An exterior-fan-cleaning referral always remains available for $25 and needs only the air blower; its internal surfaces start clean. The initial board also shows locked repaste and customer bearing work. The board holds three requests, plus one more for each further zone of the neighbourhood the shop has opened. Progress, purchases and equipment positions live in memory only; there is no save yet. More bench slots are pending.
+An exterior-fan-cleaning referral always remains available for $25 and needs only the air blower; its internal surfaces start clean. The initial board also shows locked repaste and customer bearing work. The board holds three requests, plus one more for each further zone of the neighbourhood the shop has opened. Progress, purchases and equipment positions are kept in saved games (F5, and each morning's autosave; see [Saves and scenarios](#saves-and-scenarios)). More bench slots are pending.
 
 ### Buying and arranging equipment
 
-Use the PC and press **F4** for **Bench Supply**, or click its Shop tab. Scroll the page; Tools, Equipment and Workshop select departments. **Unlimited funds** starts on. Switch it off to have purchases subtract from your wallet. Prices are provisional and purchases last until you close the game.
+Use the PC and press **F4** for **Bench Supply**, or click its Shop tab. Scroll the page; Tools, Equipment and Workshop select departments. **Unlimited funds** starts on. Switch it off to have purchases subtract from your wallet. Prices are provisional; purchases are kept in saved games.
 
 - Tools: air blower $35 (already owned), screwdriver $30, spudger $12, IPA kit $18, paste syringe $25, fan oiler $20, loupe $45, thermal camera $350, heat gun $40, suction pen $30, and Dev blower $500 in development builds. Hand tools fill their roll pockets; the thermal camera and heat gun arrive on their own bench stands. Consumable refills are included for now.
 Every item has a card with a product shot; hover a card to turn the item on its turntable.
@@ -472,7 +512,7 @@ and silent while the link is down.
 
 ## Pending gameplay
 
-Customers who train models on their cards, more neighbourhood zones and nastier megacorp tricks, households whose fixed cards break again, a repair-quality part of satisfaction, edge-connector repairs (cleaning, re-gluing, bodge wires) and rolling connector faults in jobs, paste thickness/mounting pressure, directional pad scraping, comparison view, further progression (more bench slots, more expansion slots or shapes and saving), volumetric dust (shell layers or detachable felt clumps), fan wear from overspinning and general interaction highlights are pending. Outside, there is nothing to do yet beyond the view: the door only ends the day, parcels arrive by the hatch with no modelled courier, and there is no weather, seasons or night-time event. Imported pad remnants are geometry only. Replacement pads have no gameplay yet. The racing feed simulates GPU performance; it does not measure actual rendering FPS or diagnose electrical faults.
+Customers who train models on their cards, more neighbourhood zones and nastier megacorp tricks, households whose fixed cards break again, a repair-quality part of satisfaction, edge-connector repairs (cleaning, re-gluing, bodge wires) and rolling connector faults in jobs, paste thickness/mounting pressure, directional pad scraping, comparison view, further progression (more bench slots, more expansion slots or shapes), volumetric dust (shell layers or detachable felt clumps), fan wear from overspinning and general interaction highlights are pending. Outside, there is nothing to do yet beyond the view: the door only ends the day, parcels arrive by the hatch with no modelled courier, and there is no weather, seasons or night-time event. Imported pad remnants are geometry only. Replacement pads have no gameplay yet. The racing feed simulates GPU performance; it does not measure actual rendering FPS or diagnose electrical faults.
 
 No deployment workflow or export preset is configured.
 
@@ -518,6 +558,7 @@ For request-to-owner navigation, see [the task router](../AGENTS.md#task-router)
 | `scripts/neighbourhood.gd` | Households, zones and their unlock thresholds, green/yellow/red from satisfaction, picking the next customer, and the megacorp's glue odds. |
 | `scripts/neighbourhood_map.gd`, `scripts/map_display.gd` | The turf map shared by the N overlay and the wall screen (generated low-poly terrain, territory tints and borders, the influence circle in the contested zone; tint opacities shared through `our_alpha`/`war_alpha`); the bought wall screen beside the window. |
 | `scripts/gpu_glue.gd`, `scenes/heat_gun.tscn`, `scenes/suction_pen.tscn` | Megacorp warranty glue over the screws (heat, cool-down, suction, screw guard, recorded loops) and the two native tool scenes (the heat gun on its desk stand, the suction pen in the tool roll). |
+| `scripts/save_game.gd`, `scenarios/` | Saved games and scenarios: quicksave/autosave slots, versioned ConfigFile sections written and read by each owner, loading by scene reload, the object guard and the scenario list. |
 | `scripts/bill_of_materials.gd` | Per-job bill of materials: catalogue (consumables now, spare parts later), quantities and costs in cents. |
 | `scenes/shop_computer.tscn`, `scripts/shop_computer.gd`, `shaders/crt_screen.gdshader` | Retro shop PC (CRT, beige 486 cabinet, keyboard, ball mouse); green-phosphor portal page in a SubViewport drawn through the curved CRT shader, camera settle and in-world click routing that follows the glass curvature. |
 | `scenes/job_queue_monitor.tscn`, `scripts/job_queue_monitor.gd` | Job-queue display on a floor stand behind the repair desk. |
@@ -602,6 +643,7 @@ $godotExe = 'C:\Users\user\Desktop\ayush.dev\godot\Godot_v4.7.2-stable_win64_con
 & $godotExe --headless --path godot --script res://tests/edge_connector_flow.gd
 & $godotExe --headless --path godot --script res://tests/outside_flow.gd
 & $godotExe --headless --path godot --script res://tests/neighbourhood_flow.gd
+& $godotExe --headless --path godot --script res://tests/save_flow.gd
 
 # Run the game, or open the editor.
 & $godotExe --path godot

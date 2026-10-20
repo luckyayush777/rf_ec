@@ -535,6 +535,20 @@ func clean_part(owner: String) -> void:
 		surface.texture.update(Image.create_from_data(WIDTH, HEIGHT, false, Image.FORMAT_L8, data))
 	changed.emit()
 
+## Which parts are clean, for a saved game. Masks are not kept: a part still dusty on load gets
+## a fresh coat when the card is set up, and parts already cleaned stay clean.
+func save_state() -> Dictionary:
+	return {"done": completed_parts.keys()}
+
+func load_state(data: Dictionary) -> void:
+	for part in data.get("done", []):
+		if part not in ["board", "fan-assembly", "cooler-assembly"] or completed_parts.has(part): continue
+		clean_part(part)
+		completed_parts[part] = true
+		completed_count += 1
+	celebrated = completed_parts.size() == 3
+	changed.emit()
+
 func finish_if_ready(play_audio: bool = true) -> bool:
 	if celebrated: return false
 	var newly_clean: Array[String] = []

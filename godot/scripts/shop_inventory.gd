@@ -174,17 +174,21 @@ func purchase(id: String) -> bool:
 		return false
 	if not charge(id): return false
 	var item: Dictionary = CATALOG[id]
-	owned[id] = true
+	unlock(id)
 	record(id, item.name)
+	notice.emit("Purchased %s. %s" % [item.name, "It waits in storage; place it in build view (B)." if equipment.has(id) else "Ready to use."])
+	changed.emit()
+	jobs.changed.emit()
+	return true
+
+## What owning an item does to the shop, whether it was just bought or came with a saved game.
+func unlock(id: String) -> void:
+	owned[id] = true
 	if id in bench.tools.TOOLS: bench.tools.set_locked(id, false)
 	if id == "thermal-camera": bench.tools.thermal_stand.show()
 	if id == "refurbishment": Starter.refurbish(bench)
 	if id == "lighting" and bench.day_cycle != null: bench.day_cycle.update()
 	if id == "map-display" and bench.map_display != null: bench.map_display.show()
-	notice.emit("Purchased %s. %s" % [item.name, "It waits in storage; place it in build view (B)." if equipment.has(id) else "Ready to use."])
-	changed.emit()
-	jobs.changed.emit()
-	return true
 
 func record(id: String, title: String) -> void:
 	purchases.push_front({"id": id, "name": title, "price": CATALOG[id].price, "paid": 0 if unlimited_funds else CATALOG[id].price})
@@ -498,4 +502,66 @@ func cancel_placement() -> void:
 	placement_id = ""
 	footprint.hide()
 	notice.emit("Placement cancelled." if placed.get(id, false) else "Placement cancelled. %s stays in storage until placed." % item_name(id))
+	changed.emit()
+
+# --- Saved games (save_game.gd) ----------------------------------------------------------------
+
+## Ownership, the wallet setting, purchases, built squares and where every owned piece stands.
+## A piece being placed in build view is saved where it was before the move.
+func save_state() -> Dictionary:
+	var layout := {}
+	for id in equipment:
+		if not owns(id): continue
+		layout[id] = {"placed": placed.get(id, false), "transform": original_pose if id == placement_id else equipment[id].global_transform}
+	return {"owned": owned.keys(), "unlimited_funds": unlimited_funds, "purchases": purchases.duplicate(true),
+		"expansions": expansion_squares.duplicate(), "equipment": layout}
+
+## Applies saved ownership and floor over a fresh starter shop, without charging. Items and
+## squares the game no longer accepts are skipped. A scenario may set `kit_out` instead, for the
+## debug kit-out (everything bought and laid out as KIT_LAYOUT). Where pieces stand comes later,
+## in `load_layout`, once the card is in place to ride along with the repair desk.
+func load_state(data: Dictionary) -> void:
+	unlimited_funds = data.get("unlimited_funds", unlimited_funds)
+	for id in data.get("owned", []):
+		if CATALOG.has(id) and id != EXPANSION and not owns(id) and (id != "dev-blower" or OS.is_debug_build()): unlock(id)
+	var squares: Array[Rect2] = []
+	for square in data.get("expansions", []):
+		if square is Rect2 and squares.size() < Starter.MAX_EXPANSIONS and Starter.expansion_fits(squares, square): squares.append(square)
+	if not squares.is_empty():
+		expansion_squares = squares
+		Starter.build_plan(bench, expansion_squares)
+		var plan: Node3D = bench.get_node("ShopInterior/StarterShell/Plan")
+		bench.picker.add_meshes(plan)
+		bench.thermal_viewer.add_meshes(plan)
+	purchases.assign(data.get("purchases", purchases))
+	if data.get("kit_out", false):
+		# Quietly: a loaded game should not open with a build thud.
+		var was_muted := muted
+		muted = true
+		debug_kit_out()
+		muted = was_muted
+	changed.emit()
+
+## Stands every owned piece where it was saved, carrying the repair desk's riders with the desk.
+## Owned equipment with no saved spot (a scenario that only lists what is owned) goes on the
+## clear floor nearest the repair desk, as the kit-out does.
+func load_layout(layout: Dictionary) -> void:
+	var unplaced: Array[String] = []
+	for id in equipment:
+		if not owns(id): continue
+		var entry: Dictionary = layout.get(id, {})
+		if not entry.get("transform") is Transform3D:
+			if not placed.get(id, false): unplaced.append(id)
+			continue
+		var node: Node3D = equipment[id]
+		var before := node.global_transform
+		node.global_transform = entry.transform
+		placed[id] = FIXTURES.has(id) or entry.get("placed", false)
+		node.visible = placed[id]
+		set_collision(node, placed[id])
+		if id == "test-station":
+			bench.testing_station.available = placed[id]
+			bench.testing_station.equipment_yaw = node.rotation.y
+		if id == "repair-desk": bench.carry_with_desk(node.global_transform * before.affine_inverse())
+	for id in unplaced: place_near(id, equipment["repair-desk"].global_position)
 	changed.emit()

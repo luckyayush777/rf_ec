@@ -291,7 +291,8 @@ static func wrap_words(text: String, width: int) -> Array[String]:
 	if current != "": lines.append(current)
 	return lines
 
-func deliver(text: String, id := "Lotac", faults: Array = [], note := "", signature := "") -> void:
+## Packs the box and drops it onto its desk spot (`rest`); without `drop` it is simply there.
+func deliver(text: String, id := "Lotac", faults: Array = [], note := "", signature := "", drop := true) -> void:
 	set_brand(id)
 	set_label(text)
 	set_paperwork(faults, note, signature)
@@ -301,11 +302,20 @@ func deliver(text: String, id := "Lotac", faults: Array = [], note := "", signat
 	parked = false
 	location = "desk"
 	set_meta("action", "delivery_box")
-	transform = rest.translated(Vector3(0, 1.6, 0))
 	scale = Vector3.ONE
 	visible = true
+	if not drop:
+		transform = rest
+		return
+	transform = rest.translated(Vector3(0, 1.6, 0))
 	motion = create_tween().set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	motion.tween_property(self, "transform", rest, 0.5)
+
+## Already unboxed (a loaded game): lid open and tape cut, the empty box ready to be parked.
+func open_now() -> void:
+	if motion != null: motion.kill()
+	tape.visible = false
+	flaps[0].rotation.x = -OPEN_ANGLE
 
 ## Waits, hidden and unclickable, behind the hatch shutter (`delivery_window.gd` brings it in).
 func hold_outside(at: Transform3D) -> void:

@@ -421,6 +421,20 @@ func set_dry() -> void:
 	reset_dry()
 	close_all()
 
+## The shaft's gunk rows and the oil, for a saved game. An opened fan loads closed up: the rotor
+## and sticker go back on and the bearing is dry unless its shaft was cleaned and oiled.
+func save_state() -> Dictionary:
+	return {"gunk": gunk.duplicate(), "shaft_clean": shaft_clean, "oil_drops": oil_drops}
+
+func load_state(data: Dictionary) -> void:
+	reset_dry()
+	var saved: PackedFloat32Array = data.get("gunk", PackedFloat32Array())
+	if saved.size() == gunk.size(): gunk = saved.duplicate()
+	shaft_clean = data.get("shaft_clean", false)
+	oil_drops = data.get("oil_drops", 0)
+	refresh()
+	close_all()
+
 func _exit_tree() -> void:
 	for player in [jingle, peel_audio, wipe_sound, oil_audio]:
 		if player != null: player.stop()

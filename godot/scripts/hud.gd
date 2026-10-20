@@ -16,6 +16,10 @@ const Glue = preload("res://scripts/gpu_glue.gd")
 const GLUE_SOFT_RANGE := Vector2(10.0, 180.0)
 const MIN_REPAIR_SPEED := 0.1
 const MAX_REPAIR_SPEED := 20.0
+const SaveGame = preload("res://scripts/save_game.gd")
+## The Saves section: write the quicksave, or load a save or scenario (empty path: a new game).
+signal save_requested
+signal load_requested(path: String)
 signal tool_selected(id: String)
 signal tool_menu_closed
 signal view_requested(view: String)
@@ -122,6 +126,9 @@ var glue_soft_value: Label
 var repair_speed_settings_path := REPAIR_SPEED_SETTINGS
 var menu_sections: Dictionary = {}
 var menu_section_buttons: Dictionary = {}
+var save_info: Label
+var quickload_button: Button
+var autoload_button: Button
 var menu_column: VBoxContainer
 var menu_scroll: ScrollContainer
 ## N toggles the neighbourhood map over the view.
@@ -224,6 +231,7 @@ func _ready() -> void:
 	menu_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu_column.add_theme_constant_override("separation", 8)
 	menu_scroll.add_child(menu_column)
+	build_save_controls(build_menu_section("saves", "Saves"))
 	var cleaning_column := build_menu_section("diagnostics", "Dust & diagnostics", true)
 	clean_label = Label.new()
 	cleaning_column.add_child(clean_label)
@@ -328,6 +336,48 @@ func build_menu_section(id: String, title: String, debug_only: bool = false) -> 
 		button.text = ("v " if expanded else "> ") + title
 		if id == "sound" and expanded: refresh_audio_panel())
 	return body
+
+## Quicksave/quickload, this morning's autosave, a new game and the scenarios: saved moments to
+## jump straight into for playtesting. Shown only in product play (`show_saves`), since loading
+## reloads the running scene.
+func build_save_controls(parent: Control) -> void:
+	save_info = Label.new()
+	save_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(save_info)
+	var row := HFlowContainer.new()
+	parent.add_child(row)
+	make_button("Save now (F5)", row).pressed.connect(func(): save_requested.emit())
+	quickload_button = make_button("Load quicksave (F9)", row)
+	quickload_button.pressed.connect(func(): load_requested.emit(SaveGame.slot_path(SaveGame.QUICKSAVE)))
+	autoload_button = make_button("Load autosave", row)
+	autoload_button.pressed.connect(func(): load_requested.emit(SaveGame.slot_path(SaveGame.AUTOSAVE)))
+	make_button("New game", row).pressed.connect(func(): load_requested.emit(""))
+	var title := Label.new()
+	title.text = "SCENARIOS: start at a set moment"
+	parent.add_child(title)
+	for scenario in SaveGame.scenarios():
+		var path: String = scenario.path
+		var button := make_button(scenario.label, parent)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.pressed.connect(func(): load_requested.emit(path))
+		var about := Label.new()
+		about.text = scenario.description
+		about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		about.add_theme_font_size_override("font_size", 13)
+		about.modulate = Color(1, 1, 1, 0.75)
+		parent.add_child(about)
+	show_saves(false)
+
+func show_saves(value: bool) -> void:
+	menu_section_buttons.saves.get_parent().visible = value
+
+## What the two slots hold; called after anything writes them.
+func refresh_saves() -> void:
+	var quick := SaveGame.describe(SaveGame.slot_path(SaveGame.QUICKSAVE))
+	var auto := SaveGame.describe(SaveGame.slot_path(SaveGame.AUTOSAVE))
+	save_info.text = "Quicksave: %s\nAutosave (each morning): %s" % [quick if quick != "" else "none yet", auto if auto != "" else "none yet"]
+	quickload_button.disabled = quick == ""
+	autoload_button.disabled = auto == ""
 
 ## Debug rate multipliers for playtesting. The original tool strengths are still the baseline.
 func build_repair_speed_controls(parent: Control) -> void:

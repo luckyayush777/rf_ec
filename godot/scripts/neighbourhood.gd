@@ -160,6 +160,29 @@ func next_unlock() -> Dictionary:
 	return {"zone": unlocked, "name": ZONES[unlocked].name, "green": counts[GREEN], "happy": counts.happy,
 		"need_green": needs.green, "need_happy": needs.happy}
 
+## Each household's colour, stars and visits, and how many zones are open, for a saved game.
+## Where homes stand and who lives there come from ZONES, so moving them never breaks a save.
+func save_state() -> Dictionary:
+	var saved := {}
+	for entry in homes: saved[entry.id] = {"state": entry.state, "stars": entry.stars, "visits": entry.visits.duplicate(true)}
+	return {"unlocked": unlocked, "homes": saved}
+
+## Applies saved households over the fresh ones; ids the map no longer has are skipped. A
+## scenario may give just `stars` and the colour follows; zones open as their households allow.
+func load_state(data: Dictionary) -> void:
+	var saved: Dictionary = data.get("homes", {})
+	for id in saved:
+		var entry := home(id)
+		if entry.is_empty(): continue
+		var values: Dictionary = saved[id]
+		if values.has("stars"):
+			entry.stars = values.stars
+			entry.state = state_for(entry.stars)
+		if values.get("state", "") in [RED, YELLOW, GREEN]: entry.state = values.state
+		entry.visits = values.get("visits", entry.visits)
+	unlocked = clampi(data.get("unlocked", unlocked), 1, ZONES.size())
+	while unlocked < ZONES.size() and ready_to_open(unlocked): unlocked += 1
+
 ## The screws a megacorp card arrives glued over: none, the fan screws, or every screw once the
 ## shop has grown enough to really annoy them.
 func glue_roll(rng: RandomNumberGenerator, fan_screws: Array, cooler_screws: Array) -> Array:
