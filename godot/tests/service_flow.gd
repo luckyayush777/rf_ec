@@ -1,4 +1,5 @@
 extends RefCounted
+const GameMode = preload("res://scripts/game_mode.gd")
 
 func run(tree: SceneTree, bench: Node3D, expect: Callable) -> void:
 	var tools = bench.tools
@@ -286,7 +287,7 @@ func run(tree: SceneTree, bench: Node3D, expect: Callable) -> void:
 		expect.call(bench.cleaning.progress > before_dust and bench.cleaning.target_part != "", "Dev blower did not clean its target part")
 		bench.cleaning.end()
 		expect.call(not bench.cleaning.air.playing, "Blower sound continued after release")
-	expect.call(bench.hud.highlight_dust_button.visible == OS.is_debug_build() and
+	expect.call(bench.hud.highlight_dust_button.visible == GameMode.dev() and
 		bench.hud.highlight_dust_button.text == "highlight dust", "Debug dust button is missing or mislabeled")
 	bench.hud.highlight_dust_button.pressed.emit()
 	expect.call(bench.cleaning.highlighted, "Debug dust button did not enable highlighting")

@@ -1,6 +1,7 @@
 extends Node
 ## Session ownership, the supply website, expansion squares and placement of purchased workshop
 ## equipment. `build_view.gd` drives placement, stashing and expansions with its plan pointer.
+const GameMode = preload("res://scripts/game_mode.gd")
 signal changed
 signal notice(text: String)
 const Contract = preload("res://scripts/asset_contract.gd")
@@ -75,7 +76,8 @@ var expansion_squares: Array[Rect2] = []
 var expansions: int:
 	get: return expansion_squares.size()
 ## A real finite wallet still exists; the requested sandbox setting bypasses purchase costs.
-var unlimited_funds := true
+## Developer play only: player mode (game_mode.gd) always pays from the wallet.
+var unlimited_funds := GameMode.dev()
 var purchases: Array[Dictionary] = []
 var equipment: Dictionary = {}
 var placed: Dictionary = {}
@@ -223,14 +225,14 @@ func is_available(id: String) -> bool:
 func catalog_ids(section: String) -> Array[String]:
 	var ids: Array[String] = []
 	for id in CATALOG:
-		if CATALOG[id].section == section and (id != "dev-blower" or OS.is_debug_build()): ids.append(id)
+		if CATALOG[id].section == section and (id != "dev-blower" or GameMode.dev()): ids.append(id)
 	return ids
 
 func money_text() -> String:
 	return "UNLIMITED" if unlimited_funds else "$%d" % jobs.balance
 
 func set_unlimited(value: bool) -> void:
-	unlimited_funds = value
+	unlimited_funds = value and GameMode.dev()
 	changed.emit()
 	jobs.changed.emit()
 
@@ -247,7 +249,7 @@ func charge(id: String) -> bool:
 
 ## One-time items. Expansions are bought where they are put down, with `build_expansion`.
 func purchase(id: String) -> bool:
-	if not CATALOG.has(id) or owns(id) or (id == "dev-blower" and not OS.is_debug_build()): return false
+	if not CATALOG.has(id) or owns(id) or (id == "dev-blower" and not GameMode.dev()): return false
 	# The station already does everything the rig would.
 	if id == RIG and owns(BENCH): return false
 	if id == EXPANSION:
@@ -305,7 +307,7 @@ func build_expansion(square: Rect2) -> bool:
 ## floor nearest the repair desk), so every tool, stand and station is ready to try. The wallet
 ## setting is left as it was.
 func debug_kit_out() -> bool:
-	if not OS.is_debug_build(): return false
+	if not GameMode.dev(): return false
 	if not bench.ready_for_action() or placement_id != "":
 		notice.emit("Leave build view before kitting out the shop.")
 		return false
@@ -611,9 +613,9 @@ func save_state() -> Dictionary:
 ## debug kit-out (everything bought and laid out as KIT_LAYOUT). Where pieces stand comes later,
 ## in `load_layout`, once the card is in place to ride along with the repair desk.
 func load_state(data: Dictionary) -> void:
-	unlimited_funds = data.get("unlimited_funds", unlimited_funds)
+	unlimited_funds = data.get("unlimited_funds", unlimited_funds) and GameMode.dev()
 	for id in data.get("owned", []):
-		if CATALOG.has(id) and id != EXPANSION and not owns(id) and (id != "dev-blower" or OS.is_debug_build()): unlock(id)
+		if CATALOG.has(id) and id != EXPANSION and not owns(id) and (id != "dev-blower" or GameMode.dev()): unlock(id)
 	var squares: Array[Rect2] = []
 	for square in data.get("expansions", []):
 		if square is Rect2 and squares.size() < Starter.MAX_EXPANSIONS and Starter.expansion_fits(squares, square): squares.append(square)

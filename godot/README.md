@@ -45,6 +45,12 @@ Developed and checked with **Godot 4.7.2**, using **GDScript and the Compatibili
 
 ## Controls
 
+The HUD shows what works right now: the prompt under the crosshair lists the aimed thing's
+actions, and the panel at the bottom shows what each hand holds with its keys (the card or a
+lifted part on the left, the tool on the right). The top-right bar shows your money, the clock,
+the job on the bench, the board and anyone at the hatch; a receipt pops up when a card goes
+back. The full key list is under Escape > Controls.
+
 | Action | Control |
 | --- | --- |
 | Walk / look | WASD / mouse; no third-person view or camera presets |
@@ -87,6 +93,36 @@ This controller targets desktop keyboard/mouse. The centred ray is depth-tested:
 hidden screws and memory cannot be picked through another surface. Most room props
 are fixed scenery; the GPU, service assemblies and three tools are the supported
 pickup objects. There is no jumping or free physics throwing.
+
+## Player mode and playtest builds
+
+**Player mode** is the game a playtester gets: the $100 starting wallet (no unlimited funds
+and no switch for it), and no debug menu sections, Dev blower, kit-out, repair-speed
+multipliers, scenarios or FPS readout. The Escape menu keeps Saves (save, load, new game),
+Controls and Sound. Elsewhere in this README, "debug builds" means developer mode.
+
+- Exported builds are always player mode: a release export by definition, and the
+  **Windows Playtest** preset (`export_presets.cfg`) also adds the `player` feature, so a
+  debug export of it (for console logs) is player mode too.
+- In the editor, **Escape → Saves → Play as a player (new game)** switches to player mode
+  and starts a new game. The choice is remembered between runs (`user://bench_debug.cfg`);
+  the same place has **Back to developer mode (new game)**. That button exists only in
+  debug builds, never in an export.
+- `-- --player` on the command line forces player mode for that run.
+- The check suites ignore the remembered choice, so they always have the developer tools.
+- Loading a developer save in player mode keeps the real wallet and drops the Dev blower.
+
+To build the playtest: install the Godot 4.7.2 export templates once (**Editor → Manage
+Export Templates → Download and Install**), then **Project → Export → Windows Playtest →
+Export Project** (untick *Export With Debug* for a release build). From the command line:
+
+```powershell
+& 'C:\Users\user\Desktop\ayush.dev\godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path godot --export-release "Windows Playtest" build/playtest/BENCH.exe
+```
+
+The preset writes one self-contained `godot/build/playtest/BENCH.exe` (the pack is
+embedded) and leaves out `tests/`, `tools/` and `scenarios/`. A tester's saves go to
+`%APPDATA%\Godot\app_userdata\BENCH - GPU Repair\saves\`.
 
 ## Saves and scenarios
 
@@ -132,7 +168,7 @@ Main Run Args**.
 
 ## Repair jobs
 
-Play opens in a small, worn workshop with an empty bench and an air blower. **Unlimited funds is enabled** for this prototype; turn it off on the PC shop page to use the $100 starting wallet and job earnings. The loop:
+Play opens in a small, worn workshop with an empty bench and an air blower. In developer mode **unlimited funds is enabled**; turn it off on the PC shop page to use the $100 starting wallet and job earnings. Player mode always uses the wallet. The loop:
 
 1. **Take a job.** Walk to the shop computer, a beige 486 with a green-phosphor CRT on
    the desk by the front wall, and click its screen. The internal **BENCHWORKS REPAIR-NET**
@@ -214,7 +250,7 @@ An exterior-fan-cleaning referral always remains available for $25 and needs onl
 
 ### Buying and arranging equipment
 
-Use the PC and press **F4** for **Bench Supply**, or click its Shop tab. Scroll the page; Tools, Equipment and Workshop select departments. **Unlimited funds** starts on. Switch it off to have purchases subtract from your wallet. Prices are provisional; purchases are kept in saved games.
+Use the PC and press **F4** for **Bench Supply**, or click its Shop tab. Scroll the page; Tools, Equipment and Workshop select departments. In developer mode **Unlimited funds** starts on. Switch it off to have purchases subtract from your wallet; player mode has no switch and always pays. Prices are provisional; purchases are kept in saved games.
 
 - Tools: air blower $35 (already owned), screwdriver $30, spudger $12, IPA kit $18, paste syringe $25, fan oiler $20, loupe $45, thermal camera $350, heat gun $40, suction pen $30, spray gun $15, and Dev blower $500 in development builds. Hand tools fill their roll pockets; the thermal camera, heat gun and spray gun arrive on their own bench stands. Consumable refills (and every paint) are included for now.
 Every item has a card with a product shot; hover a card to turn the item on its turntable.
@@ -552,7 +588,8 @@ and silent while the link is down.
 
 Customers who train models on their cards, more neighbourhood zones and nastier megacorp tricks, households whose fixed cards break again, a repair-quality part of satisfaction, edge-connector repairs (cleaning, re-gluing, bodge wires) and rolling connector faults in jobs, paste thickness/mounting pressure, directional pad scraping, comparison view, further progression (more bench slots, more expansion slots or shapes), volumetric dust (shell layers or detachable felt clumps), fan wear from overspinning and general interaction highlights are pending. Outside, there is nothing to do yet beyond the view: the door only ends the day, parcels arrive by the hatch with no modelled courier, and there is no weather, seasons or night-time event. Imported pad remnants are geometry only. Replacement pads have no gameplay yet. The racing feed simulates GPU performance; it does not measure actual rendering FPS or diagnose electrical faults.
 
-No deployment workflow or export preset is configured.
+No deployment workflow is configured. The **Windows Playtest** export preset builds a
+player-mode executable; see [Player mode and playtest builds](#player-mode-and-playtest-builds).
 
 ## Where to edit
 

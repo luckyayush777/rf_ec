@@ -3,6 +3,7 @@ extends SceneTree
 ## suction pen, in focus), the glue tools and map screen in the shop, the N map overlay and
 ## the board growing as zones open; the shared tech reputation pool bringing techs (and board
 ## slots) in, and the map's colours.
+const GameMode = preload("res://scripts/game_mode.gd")
 const Neighbourhood = preload("res://scripts/neighbourhood.gd")
 const TechRep = preload("res://scripts/tech_reputation.gd")
 const Quality = preload("res://scripts/repair_quality.gd")
@@ -247,7 +248,7 @@ func glue_service() -> void:
 	service.end_screw()
 	await bench.tools.return_tool()
 	# The debug shortcut glues every seated screw.
-	expect(glue.debug_seal() == OS.is_debug_build() and (glue.sealed.size() == 8 or not OS.is_debug_build()), "Debug glue did not seal every screw")
+	expect(glue.debug_seal() == GameMode.dev() and (glue.sealed.size() == 8 or not GameMode.dev()), "Debug glue did not seal every screw")
 	glue.set_sealed([])
 	bench.queue_free()
 	for frame in range(10): await process_frame

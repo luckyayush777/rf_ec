@@ -9,6 +9,7 @@ extends Node
 ## die edges, lumps and fissures, and torn peaks where the heatsink pulled it apart.
 ## Contact quality runs from 0 (air gap) to 1 (full fresh bond) and is evaluated when
 ## the heatsink seats, after the paste spreads under pressure.
+const GameMode = preload("res://scripts/game_mode.gd")
 signal changed
 signal notice(text: String)
 ## Hard glaze broke off under the blade at this world point; the dust puffs throw chips.
@@ -460,7 +461,7 @@ func glaze_exposed(glaze: PackedFloat32Array, k: int) -> bool:
 ## (outward from the brush when held still). Gum pushed off the face is gone. Fresh paste
 ## lifts too; the film stays behind for the IPA wipe.
 func scrape(id: String, cell: Vector2, delta: float, stroke := Vector2.ZERO) -> bool:
-	if OS.is_debug_build(): delta *= debug_scrape_speed
+	if GameMode.dev(): delta *= debug_scrape_speed
 	var face: Dictionary = faces[id]
 	var glaze: PackedFloat32Array = face.glaze
 	var crust: PackedFloat32Array = face.crust
@@ -508,7 +509,7 @@ func scrape(id: String, cell: Vector2, delta: float, stroke := Vector2.ZERO) -> 
 ## Alcohol lifts film and fresh paste and slowly dissolves exposed gum, but only smears over
 ## dried glaze or crust.
 func wipe(id: String, cell: Vector2, delta: float) -> bool:
-	if OS.is_debug_build(): delta *= debug_wipe_speed
+	if GameMode.dev(): delta *= debug_wipe_speed
 	var face: Dictionary = faces[id]
 	var film: PackedFloat32Array = face.film
 	var gum: PackedFloat32Array = face.gum
@@ -660,13 +661,13 @@ func set_muted(value: bool) -> void:
 		if voice != null: voice.set_muted(value)
 
 func debug_dry() -> bool:
-	if not OS.is_debug_build(): return false
+	if not GameMode.dev(): return false
 	reset_dried()
 	notice.emit("Debug: GPU die paste dried out.")
 	return true
 
 func debug_repaste() -> bool:
-	if not OS.is_debug_build() or (is_fresh() and not dried): return false
+	if not GameMode.dev() or (is_fresh() and not dried): return false
 	set_fresh()
 	notice.emit("Debug: GPU die repasted with full contact.")
 	return true

@@ -1,6 +1,7 @@
 @tool
 extends Node3D
 ## Segmented canvas physically winds around a roll; pockets follow the fabric.
+const GameMode = preload("res://scripts/game_mode.gd")
 ## Tool pockets in roll order: open x position, scale and reveal threshold while unrolling.
 const POCKETS := {
 	"Screwdriver": [-2.475, 0.4, 0.78, 0.18],
@@ -96,4 +97,4 @@ func set_opening(value: float) -> void:
 		if tool != null and tool.has_meta("roll_home"):
 			var open_home: Transform3D = tool.get_meta("roll_home")
 			tool.position.x = open_home.origin.x + LEFT_EDGE * (1 - value)
-			tool.visible = not tool.get_meta("shop_locked", false) and value > POCKETS[tool_name][3] and (tool_name != "DevBlower" or OS.is_debug_build())
+			tool.visible = not tool.get_meta("shop_locked", false) and value > POCKETS[tool_name][3] and (tool_name != "DevBlower" or GameMode.dev())

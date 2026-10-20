@@ -21,6 +21,8 @@ extends Node
 ## beside the hatch.
 signal changed
 signal notice(text: String)
+## A card went back to its client; `result` is the ledger entry (the HUD's receipt reads it).
+signal returned(result: Dictionary)
 
 const RepairStatus = preload("res://scripts/repair_status.gd")
 const Thermal = preload("res://scripts/gpu_thermal.gd")
@@ -651,6 +653,7 @@ func return_card() -> Dictionary:
 	# After the refresh, so the room's status line keeps this news rather than its idle hint.
 	changed.emit()
 	notice.emit(message)
+	returned.emit(last_result)
 	return last_result
 
 ## Ka-ching for the money; with a tip, the little motif follows as the register rings out.

@@ -1,5 +1,6 @@
 extends Node
 ## Cable, fastener and assembly state. Every entry point checks rules and action guards.
+const GameMode = preload("res://scripts/game_mode.gd")
 const Contract = preload("res://scripts/asset_contract.gd")
 const AudioMix = preload("res://scripts/audio_mix.gd")
 ## The fan cable's connector latching into the board header; unplugging plays it lower.
@@ -128,7 +129,7 @@ func create_screw_seat(id: String) -> void:
 	screw_seats[id] = seat
 
 func debug_disassemble() -> bool:
-	if not OS.is_debug_build() or busy or not can_use.call(): return false
+	if not GameMode.dev() or busy or not can_use.call(): return false
 	# Normalize partial service too: paused turns and stored/placed assemblies end
 	# in the same fully separated, refittable layout.
 	audio.stop()
@@ -159,7 +160,7 @@ func debug_disassemble() -> bool:
 ## bearing react as on a normal refit), every screw tightened home and the cable plugged in.
 ## `anywhere` skips the reach check (the debug fix-and-return works from the Escape menu).
 func debug_reassemble(anywhere := false) -> bool:
-	if not OS.is_debug_build() or busy or (not anywhere and not can_use.call()): return false
+	if not GameMode.dev() or busy or (not anywhere and not can_use.call()): return false
 	for id in ["cooler-assembly", "fan-assembly"]:
 		if id in removed and refit_block.call(id) != "": return false
 	audio.stop()

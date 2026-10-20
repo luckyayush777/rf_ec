@@ -5,6 +5,7 @@ extends Node
 ## suction pen then sucks the soft glue off one blob at a time. Glue cools and hardens again if
 ## it is left too long. Each blob hangs under its screw's seat marker (gpu_service.gd), so it
 ## travels with the cooler when that comes off.
+const GameMode = preload("res://scripts/game_mode.gd")
 signal changed
 signal notice(text: String)
 
@@ -244,7 +245,7 @@ func work_at(hit: Dictionary, delta: float) -> bool:
 		deny("This glue is rock hard. Warm it with the heat gun until it goes soft and glossy.")
 		return false
 	slurping = true
-	var speed: float = debug_suck_speed if OS.is_debug_build() else 1.0
+	var speed: float = debug_suck_speed if GameMode.dev() else 1.0
 	seals[aimed].amount = maxf(0.0, seals[aimed].amount - delta * speed / SUCK_TIME)
 	if seals[aimed].amount <= 0.0: clear_seal(aimed)
 	else: refresh(aimed)
@@ -311,7 +312,7 @@ func set_muted(value: bool) -> void:
 
 ## Debug: glue every seated screw shut, as a megacorp card would arrive at the biggest zone.
 func debug_seal() -> bool:
-	if not OS.is_debug_build(): return false
+	if not GameMode.dev(): return false
 	var ids: Array = []
 	for id in bench.service.fan_screws + bench.service.cooler_screws:
 		if id not in bench.service.removed: ids.append(id)

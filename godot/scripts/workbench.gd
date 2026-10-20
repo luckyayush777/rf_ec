@@ -1,4 +1,5 @@
 extends Node3D
+const GameMode = preload("res://scripts/game_mode.gd")
 
 const Contract = preload("res://scripts/asset_contract.gd")
 const Rules = preload("res://scripts/service_rules.gd")
@@ -281,12 +282,12 @@ func _ready() -> void:
 		if shop != null: shop.debug_kit_out()
 		else: hud.set_status("Kit-out needs the progression shop (play from the main scene)."))
 	hud.debug_ladder_requested.connect(func():
-		if not OS.is_debug_build(): return
+		if not GameMode.dev(): return
 		hud.set_status("Debug: the board is the job ladder (seed %d)." % jobs.LADDER_SEED if jobs.reseed(jobs.LADDER_SEED, true)
 			else "Debug: return the card on the bench before posting the job ladder."))
 	hud.debug_repair_speed_changed.connect(set_debug_repair_speed)
-	hud.debug_glue_soft_time_changed.connect(func(seconds: float): if OS.is_debug_build(): glue.soft_time = seconds)
-	hud.debug_advance_clock_requested.connect(func(): if OS.is_debug_build(): jobs.shop_minutes += 60.0)
+	hud.debug_glue_soft_time_changed.connect(func(seconds: float): if GameMode.dev(): glue.soft_time = seconds)
+	hud.debug_advance_clock_requested.connect(func(): if GameMode.dev(): jobs.shop_minutes += 60.0)
 	# Fixtures start at authored rates, independent of the developer's saved play tuning.
 	if get_tree().current_scene == self: hud.load_repair_speeds()
 	hud.return_requested.connect(tools.return_tool)
@@ -335,8 +336,10 @@ func _ready() -> void:
 	refresh_ui()
 	hud.refresh_paste(paste)
 	hud.refresh_bearing(bearing)
-	if not camera_rig.legacy_test_mode: hud.enable_first_person()
-	closeup = preload("res://scripts/bench_closeup.gd").new()
+	if not camera_rig.legacy_test_mode:
+		hud.enable_first_person()
+		hud.overlay.configure(self)
+	closeup =preload("res://scripts/bench_closeup.gd").new()
 	add_child(closeup)
 	closeup.configure(self)
 	placement_marker = MeshInstance3D.new()
@@ -353,6 +356,10 @@ func _ready() -> void:
 	placement_marker.hide()
 	hud.save_requested.connect(func(): quicksave())
 	hud.load_requested.connect(load_game)
+	hud.player_mode_requested.connect(func(player: bool):
+		if not saves_enabled(): return
+		GameMode.remember(player)
+		load_game(""))
 	if get_tree().current_scene == self and progression_enabled:
 		hud.show_saves(true)
 		boot_save.call_deferred()
@@ -415,7 +422,7 @@ func toggle_test_gpu() -> void:
 		hud.set_testing_mode(not was_installed)
 
 func set_debug_repair_speed(id: String, multiplier: float) -> void:
-	if not OS.is_debug_build(): return
+	if not GameMode.dev(): return
 	match id:
 		"dust": cleaning.debug_clear_speed = multiplier
 		"scrape": paste.debug_scrape_speed = multiplier
@@ -425,11 +432,11 @@ func set_debug_repair_speed(id: String, multiplier: float) -> void:
 		"suction": glue.debug_suck_speed = multiplier
 
 func debug_clean_gpu() -> void:
-	if not OS.is_debug_build() or not gpu.visible: return
+	if not GameMode.dev() or not gpu.visible: return
 	cleaning.debug_clean()
 
 func debug_disassemble_gpu() -> void:
-	if not OS.is_debug_build() or not gpu.visible or not ready_for_action() or inspection.held or testing_station.installed: return
+	if not GameMode.dev() or not gpu.visible or not ready_for_action() or inspection.held or testing_station.installed: return
 	cleaning.end()
 	# The shortcut skips the glue along with the screwdriver work.
 	glue.set_sealed([])
@@ -439,7 +446,7 @@ func debug_disassemble_gpu() -> void:
 		refresh_ui()
 
 func debug_reassemble_gpu() -> void:
-	if not OS.is_debug_build() or not gpu.visible or not ready_for_action() or inspection.held or testing_station.installed or bearing.moving: return
+	if not GameMode.dev() or not gpu.visible or not ready_for_action() or inspection.held or testing_station.installed or bearing.moving: return
 	cleaning.end()
 	# A pulled rotor or peeled sticker goes back first; the fan cannot mount open.
 	if not bearing.opened.is_empty(): bearing.close_all()
@@ -448,7 +455,7 @@ func debug_reassemble_gpu() -> void:
 ## Debug: the card on the bench is repaired at once (glue off, reassembled, every fault fixed)
 ## and goes back to its client through the normal return, so it is paid and scored as usual.
 func debug_fix_and_return() -> void:
-	if not OS.is_debug_build(): return
+	if not GameMode.dev(): return
 	var job: Dictionary = jobs.active()
 	if job.is_empty() or job.state != "bench":
 		hud.set_status("Debug: no unboxed card on the bench to fix and return.")
@@ -498,7 +505,7 @@ func refresh_ui() -> void:
 	if not camera_rig.legacy_test_mode and not gpu.visible:
 		var customer: String = jobs.active().get("customer", "")
 		hud.set_status("Unboxing the card..." if jobs.busy else
-			("Start with a blower-only cleaning job on the PC. F4 opens the tool and equipment shop." if progression_enabled else "No card on the bench. Take a repair job on the shop computer by the front wall.") if jobs.active().is_empty() else
+			("Start with a blower-only cleaning job on the shop computer; F4 there opens the tool and equipment shop." if progression_enabled else "No card on the bench. Take a repair job on the shop computer by the front wall.") if jobs.active().is_empty() else
 			"%s is walking the card up the garden path to the delivery hatch under the window." % customer if delivery_box.location == "outside" and delivery_window.visitor_coming() else
 			"%s's parcel is on its way by courier. It comes in through the trade slot beside the delivery hatch." % customer if delivery_box.location == "outside" else
 			"%s's parcel is on the counter by the %s under the window. Click it to carry it to the repair desk." % [customer,

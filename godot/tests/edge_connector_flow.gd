@@ -1,4 +1,5 @@
 extends SceneTree
+const GameMode = preload("res://scripts/game_mode.gd")
 var failures: Array[String] = []
 func expect(value: bool, message: String) -> void:
 	if not value:
@@ -47,8 +48,8 @@ func run() -> void:
 	expect(edge.state == "ok" and edge.contacts.size() == 66, "Connector did not start clean with 66 contacts (%d)" % edge.contacts.size())
 	# Jobs never roll connector damage yet, but a damaged card is still a problem on return.
 	expect(not bench.jobs.FAULTS.has("connector"), "Jobs can roll connector damage before a repair exists")
-	expect(edge.debug_cycle() == OS.is_debug_build() and edge.state == ("oxidised" if OS.is_debug_build() else "ok"), "Debug cycle did not step the connector")
-	expect("connector" in bench.jobs.problems() or not OS.is_debug_build(), "Connector damage was not a problem on return")
+	expect(edge.debug_cycle() == GameMode.dev() and edge.state == ("oxidised" if GameMode.dev() else "ok"), "Debug cycle did not step the connector")
+	expect("connector" in bench.jobs.problems() or not GameMode.dev(), "Connector damage was not a problem on return")
 	bench.jobs.apply_faults(["dust"])
 	expect(edge.state == "ok", "A new job card did not arrive with clean contacts")
 

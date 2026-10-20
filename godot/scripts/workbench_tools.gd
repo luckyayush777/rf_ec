@@ -1,5 +1,6 @@
 extends Node
 ## Each tool has one location, and only one may be equipped.
+const GameMode = preload("res://scripts/game_mode.gd")
 signal changed
 signal notice(text: String)
 
@@ -102,7 +103,7 @@ func configure(box: Node3D, view_camera: Camera3D, scene: Node3D, allowed: Calla
 	dev_blower = nodes["dev-blower"]
 	home = homes["screwdriver"]
 	dev_home = homes["dev-blower"]
-	dev_blower.visible = OS.is_debug_build()
+	dev_blower.visible = GameMode.dev()
 	camera = view_camera
 	world = scene
 	thermal_stand = world.get_node("ThermalCameraStand")
@@ -203,7 +204,7 @@ func move_lid(value: bool) -> void:
 	await tween.finished
 
 func equip(id: String = "screwdriver") -> void:
-	if id not in TOOLS or id in locked or (id == "dev-blower" and not OS.is_debug_build()): return
+	if id not in TOOLS or id in locked or (id == "dev-blower" and not GameMode.dev()): return
 	if busy or equipped_tool != "" or not can_use.call(id): return
 	busy = true
 	changed.emit()

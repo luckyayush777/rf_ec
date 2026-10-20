@@ -5,6 +5,7 @@ extends Node
 ## presses the sticker back on. The authored fan has no motor, so runtime meshes stand in for
 ## the bearing boss, its struts and the shaft; all stay hidden inside the hub until the rotor
 ## comes out.
+const GameMode = preload("res://scripts/game_mode.gd")
 signal changed
 signal opened_changed
 signal notice(text: String)
@@ -346,7 +347,7 @@ func work_at(hit: Dictionary, delta: float) -> bool:
 
 ## The wipe wraps around the thin shaft, so a stroke cleans every side of the rows it covers.
 func wipe(local: Vector3, delta: float) -> bool:
-	if OS.is_debug_build(): delta *= debug_wipe_speed
+	if GameMode.dev(): delta *= debug_wipe_speed
 	if shaft_clean: return false
 	var row := (SHAFT_LENGTH * 0.5 - local.y) / SHAFT_LENGTH * ROWS
 	var removed := 0.0
@@ -397,13 +398,13 @@ func set_muted(value: bool) -> void:
 		oil_audio.stop()
 
 func debug_dry() -> bool:
-	if not OS.is_debug_build() or moving: return false
+	if not GameMode.dev() or moving: return false
 	set_dry()
 	notice.emit("Debug: fan bearing dried out and gummed up.")
 	return true
 
 func debug_oil() -> bool:
-	if not OS.is_debug_build() or moving or not dry: return false
+	if not GameMode.dev() or moving or not dry: return false
 	set_oiled()
 	notice.emit("Debug: fan shaft cleaned and bearing oiled.")
 	return true

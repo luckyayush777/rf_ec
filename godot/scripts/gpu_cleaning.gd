@@ -1,6 +1,7 @@
 extends Node
 ## Independent local-space dust masks stay with each mesh during removal and refit.
 ## Mask bytes are dust thickness: thin film near FILM, the thickest felt near FELT.
+const GameMode = preload("res://scripts/game_mode.gd")
 const AudioMix = preload("res://scripts/audio_mix.gd")
 const Contract = preload("res://scripts/asset_contract.gd")
 const DustPuffs = preload("res://scripts/dust_puffs.gd")
@@ -144,7 +145,7 @@ func configure(card: Node3D, scene_picker: RefCounted, workbench_tools: Node) ->
 		material.set_shader_parameter("unit_scale", (axis_scale.x + axis_scale.y + axis_scale.z) / 3.0)
 		mesh.material_overlay = material
 		var highlight_mesh: MeshInstance3D
-		if OS.is_debug_build():
+		if GameMode.dev():
 			highlight_mesh = MeshInstance3D.new()
 			highlight_mesh.name = "DustHighlight"
 			highlight_mesh.mesh = mesh.mesh
@@ -188,7 +189,7 @@ func configure(card: Node3D, scene_picker: RefCounted, workbench_tools: Node) ->
 
 func _process(delta: float) -> void:
 	update_motor(delta)
-	if not OS.is_debug_build() or tools == null: return
+	if not GameMode.dev() or tools == null: return
 	var held: bool = tools.equipped_tool == "dev-blower" and not tools.busy
 	if held and not blower_held:
 		blower_elapsed = 0.0
@@ -202,7 +203,7 @@ func _process(delta: float) -> void:
 			notice.emit("Remaining dust highlighted. Rotate or remove parts to reach it.")
 
 func set_highlight(value: bool) -> void:
-	if not OS.is_debug_build(): return
+	if not GameMode.dev(): return
 	highlighted = value and not celebrated
 	for surface in surfaces:
 		var marker: MeshInstance3D = surface.highlight
@@ -473,7 +474,7 @@ func blast(hit: Dictionary, jet: Vector3, seconds: float, subject: Node3D = null
 ## leaves as a cloud from the cleaned spot.
 func clean_at(mesh: MeshInstance3D, world_point: Vector3, local_normal: Vector3, seconds: float, radius: float, jet := Vector3.ZERO) -> float:
 	if not lookup.has(mesh) or celebrated: return 0.0
-	if OS.is_debug_build(): seconds *= debug_clear_speed
+	if GameMode.dev(): seconds *= debug_clear_speed
 	var surface: Dictionary = lookup[mesh]
 	var face := face_for(local_normal)
 	var axes: Array = AXES[face]
@@ -519,7 +520,7 @@ func clean_all() -> void:
 	changed.emit()
 
 func debug_clean() -> bool:
-	if not OS.is_debug_build() or celebrated: return false
+	if not GameMode.dev() or celebrated: return false
 	end()
 	clean_all()
 	finish_if_ready(false)

@@ -9,6 +9,7 @@ extends Node
 ## A narrow link caps the test feed's frame rate while temperatures and clock stay healthy.
 ## Damage is drawn on the imported gold-contact meshes, fine enough to want the loupe.
 ## Repairs are not implemented yet, so jobs never roll these; debug builds set them.
+const GameMode = preload("res://scripts/game_mode.gd")
 signal changed
 signal notice(text: String)
 
@@ -123,7 +124,7 @@ func set_state(id: String) -> void:
 	changed.emit()
 
 func debug_cycle() -> bool:
-	if not OS.is_debug_build(): return false
+	if not GameMode.dev(): return false
 	set_state(STATES[(STATES.find(state) + 1) % STATES.size()])
 	notice.emit("Debug: edge connector now has %s." % LABELS[state])
 	return true

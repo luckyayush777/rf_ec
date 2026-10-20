@@ -1,5 +1,6 @@
 extends CanvasLayer
 ## Independent viewing camera; live mesh proxies preserve all gameplay transforms.
+const GameMode = preload("res://scripts/game_mode.gd")
 const Picker = preload("res://scripts/interaction_picker.gd")
 const Contract = preload("res://scripts/asset_contract.gd")
 var bench: Node3D
@@ -313,7 +314,7 @@ func show_view(kind: String, selected_part: Node3D = null) -> void:
 	for button in bench.hud.tool_close_button.get_parent().get_children():
 		var id: String = button.get_meta("id")
 		button.visible = id == "close" or (id in ["flip", "return"] if mode == "service" else id not in ["flip", "return"])
-		if (id == "dev-blower" and not OS.is_debug_build()) or id in bench.tools.locked: button.hide()
+		if (id == "dev-blower" and not GameMode.dev()) or id in bench.tools.locked: button.hide()
 	progress.visible = mode == "service"
 	overlay.show()
 	update_camera()

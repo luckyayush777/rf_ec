@@ -1,4 +1,5 @@
 extends CanvasLayer
+const GameMode = preload("res://scripts/game_mode.gd")
 const AudioMix = preload("res://scripts/audio_mix.gd")
 const RepairStatus = preload("res://scripts/repair_status.gd")
 const DEBUG_SETTINGS := "user://bench_debug.cfg"
@@ -20,6 +21,8 @@ const SaveGame = preload("res://scripts/save_game.gd")
 ## The Saves section: write the quicksave, or load a save or scenario (empty path: a new game).
 signal save_requested
 signal load_requested(path: String)
+## Debug builds: switch to player mode (true) or back (game_mode.gd), starting a new game.
+signal player_mode_requested(player: bool)
 signal tool_selected(id: String)
 signal tool_menu_closed
 signal view_requested(view: String)
@@ -135,6 +138,11 @@ var menu_scroll: ScrollContainer
 const MAP_MARGIN := 40.0
 var map_backdrop: ColorRect
 var map_overlay: Control
+## First-person play: the shop bar, hands, action prompt and receipts (hud_overlay.gd).
+const Overlay = preload("res://scenes/hud_overlay.tscn")
+var overlay: Control
+## The Escape menu's key reference, filled in for first-person play.
+var controls_label: Label
 
 func _ready() -> void:
 	var panel := PanelContainer.new()
@@ -220,7 +228,7 @@ func _ready() -> void:
 	menu_layout.add_theme_constant_override("separation", 10)
 	cleaning_margin.add_child(menu_layout)
 	var menu_title := Label.new()
-	menu_title.text = "DEBUG MENU" if OS.is_debug_build() else "MENU"
+	menu_title.text = "DEBUG MENU" if GameMode.dev() else "MENU"
 	menu_title.add_theme_font_size_override("font_size", 20)
 	menu_layout.add_child(menu_title)
 	menu_scroll = ScrollContainer.new()
@@ -232,6 +240,12 @@ func _ready() -> void:
 	menu_column.add_theme_constant_override("separation", 8)
 	menu_scroll.add_child(menu_column)
 	build_save_controls(build_menu_section("saves", "Saves"))
+	var controls_section := build_menu_section("controls", "Controls")
+	controls_label = Label.new()
+	controls_label.add_theme_font_size_override("font_size", 14)
+	controls_section.add_child(controls_label)
+	# First-person play only (enable_first_person).
+	menu_section_buttons.controls.get_parent().hide()
 	var cleaning_column := build_menu_section("diagnostics", "Dust & diagnostics", true)
 	clean_label = Label.new()
 	cleaning_column.add_child(clean_label)
@@ -243,10 +257,10 @@ func _ready() -> void:
 	cleaning_column.add_child(remaining_label)
 	highlight_dust_button = make_button("highlight dust", cleaning_column)
 	highlight_dust_button.toggle_mode = true
-	highlight_dust_button.visible = OS.is_debug_build()
+	highlight_dust_button.visible = GameMode.dev()
 	highlight_dust_button.pressed.connect(func(): highlight_dust_requested.emit())
 	debug_clean_button = make_button("Clean GPU", cleaning_column)
-	debug_clean_button.visible = OS.is_debug_build()
+	debug_clean_button.visible = GameMode.dev()
 	debug_clean_button.pressed.connect(func(): debug_clean_requested.emit())
 	# The section is debug-only, so this is too: a quick look at the evening and night sky.
 	make_button("Advance clock 1 h", cleaning_column).pressed.connect(func(): debug_advance_clock_requested.emit())
@@ -258,37 +272,37 @@ func _ready() -> void:
 	make_button("Post job ladder (seeded board)", cleaning_column).pressed.connect(func(): debug_ladder_requested.emit())
 	var assembly_section := build_menu_section("assembly", "Assembly", true)
 	debug_disassemble_button = make_button("Disassemble GPU", assembly_section)
-	debug_disassemble_button.visible = OS.is_debug_build()
+	debug_disassemble_button.visible = GameMode.dev()
 	debug_disassemble_button.pressed.connect(func(): debug_disassemble_requested.emit())
 	debug_reassemble_button = make_button("Reassemble GPU", assembly_section)
-	debug_reassemble_button.visible = OS.is_debug_build()
+	debug_reassemble_button.visible = GameMode.dev()
 	debug_reassemble_button.pressed.connect(func(): debug_reassemble_requested.emit())
 	# Paste quality stays hidden from normal play; the thermal camera is the diagnosis.
 	var faults_section := build_menu_section("faults", "Fault setup", true)
 	debug_dry_paste_button = make_button("Dry paste", faults_section)
-	debug_dry_paste_button.visible = OS.is_debug_build()
+	debug_dry_paste_button.visible = GameMode.dev()
 	debug_dry_paste_button.pressed.connect(func(): debug_dry_paste_requested.emit())
 	debug_repaste_button = make_button("Fresh paste", faults_section)
-	debug_repaste_button.visible = OS.is_debug_build()
+	debug_repaste_button.visible = GameMode.dev()
 	debug_repaste_button.pressed.connect(func(): debug_repaste_requested.emit())
 	debug_dry_bearing_button = make_button("Dry bearing", faults_section)
-	debug_dry_bearing_button.visible = OS.is_debug_build()
+	debug_dry_bearing_button.visible = GameMode.dev()
 	debug_dry_bearing_button.pressed.connect(func(): debug_dry_bearing_requested.emit())
 	debug_oil_bearing_button = make_button("Oil bearing", faults_section)
-	debug_oil_bearing_button.visible = OS.is_debug_build()
+	debug_oil_bearing_button.visible = GameMode.dev()
 	debug_oil_bearing_button.pressed.connect(func(): debug_oil_bearing_requested.emit())
 	# Cycles the edge connector: clean, oxidised, lifted finger, torn finger.
 	var debug_connector_button := make_button("Cycle edge connector damage", faults_section)
-	debug_connector_button.visible = OS.is_debug_build()
+	debug_connector_button.visible = GameMode.dev()
 	debug_connector_button.pressed.connect(func(): debug_connector_requested.emit())
 	# Megacorp warranty glue over every seated screw, as at the biggest zone.
 	var debug_glue_button := make_button("Glue screws shut (megacorp)", faults_section)
-	debug_glue_button.visible = OS.is_debug_build()
+	debug_glue_button.visible = GameMode.dev()
 	debug_glue_button.pressed.connect(func(): debug_glue_requested.emit())
 	repair_toggle = CheckButton.new()
 	repair_toggle.text = "Repair status overlay"
 	repair_toggle.focus_mode = Control.FOCUS_NONE
-	repair_toggle.visible = OS.is_debug_build()
+	repair_toggle.visible = GameMode.dev()
 	cleaning_column.add_child(repair_toggle)
 	build_repair_speed_controls(build_menu_section("speeds", "Repair speeds", true))
 	build_light_controls(build_menu_section("lighting", "Lighting", true))
@@ -312,7 +326,7 @@ func fit_menu_height() -> void:
 ## expanded groups scroll together without pushing controls outside the window.
 func build_menu_section(id: String, title: String, debug_only: bool = false) -> VBoxContainer:
 	var section := VBoxContainer.new()
-	section.visible = not debug_only or OS.is_debug_build()
+	section.visible = not debug_only or GameMode.dev()
 	menu_column.add_child(section)
 	var button := make_button("> " + title, section)
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -352,6 +366,15 @@ func build_save_controls(parent: Control) -> void:
 	autoload_button = make_button("Load autosave", row)
 	autoload_button.pressed.connect(func(): load_requested.emit(SaveGame.slot_path(SaveGame.AUTOSAVE)))
 	make_button("New game", row).pressed.connect(func(): load_requested.emit(""))
+	# Debug builds only, even in player mode: the way into and back out of it.
+	if OS.is_debug_build():
+		var mode := make_button("Back to developer mode (new game)" if GameMode.player() else "Play as a player (new game)", parent)
+		mode.name = "PlayerModeSwitch"
+		mode.tooltip_text = "Player mode is what the playtest build ships: a real wallet and no debug tools. Remembered between runs."
+		mode.pressed.connect(func(): player_mode_requested.emit(GameMode.dev()))
+	if GameMode.player():
+		show_saves(false)
+		return
 	var title := Label.new()
 	title.text = "SCENARIOS: start at a set moment"
 	parent.add_child(title)
@@ -382,7 +405,7 @@ func refresh_saves() -> void:
 ## Debug rate multipliers for playtesting. The original tool strengths are still the baseline.
 func build_repair_speed_controls(parent: Control) -> void:
 	repair_speed_panel = VBoxContainer.new()
-	repair_speed_panel.visible = OS.is_debug_build()
+	repair_speed_panel.visible = GameMode.dev()
 	parent.add_child(repair_speed_panel)
 	var title := Label.new()
 	title.text = "REPAIR SPEEDS (debug)"
@@ -413,7 +436,7 @@ func build_repair_speed_controls(parent: Control) -> void:
 		repair_speed_sliders[id] = slider
 		repair_speed_values[id] = value_label
 		slider.value_changed.connect(func(value: float):
-			if not OS.is_debug_build(): return
+			if not GameMode.dev(): return
 			value_label.text = "%.1fx" % value
 			debug_repair_speed_changed.emit(id, value)
 			save_repair_speeds())
@@ -440,7 +463,7 @@ func build_repair_speed_controls(parent: Control) -> void:
 	glue_soft_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	soft_row.add_child(glue_soft_value)
 	glue_soft_slider.value_changed.connect(func(value: float):
-		if not OS.is_debug_build(): return
+		if not GameMode.dev(): return
 		glue_soft_value.text = "%d s" % value
 		debug_glue_soft_time_changed.emit(value)
 		save_repair_speeds())
@@ -451,20 +474,20 @@ func build_repair_speed_controls(parent: Control) -> void:
 	repair_speed_panel.add_child(hint)
 	repair_speed_reset = make_button("Reset repair speeds to 1x", repair_speed_panel)
 	repair_speed_reset.pressed.connect(func():
-		if not OS.is_debug_build(): return
+		if not GameMode.dev(): return
 		for entry in REPAIR_SPEEDS: set_repair_speed(entry[0], 1.0)
 		set_glue_soft_time(Glue.DEFAULT_SOFT_TIME)
 		save_repair_speeds())
 
 func set_glue_soft_time(seconds: float) -> void:
-	if not OS.is_debug_build() or glue_soft_slider == null: return
+	if not GameMode.dev() or glue_soft_slider == null: return
 	if not is_finite(seconds): seconds = Glue.DEFAULT_SOFT_TIME
 	glue_soft_slider.set_value_no_signal(clampf(seconds, GLUE_SOFT_RANGE.x, GLUE_SOFT_RANGE.y))
 	glue_soft_value.text = "%d s" % glue_soft_slider.value
 	debug_glue_soft_time_changed.emit(glue_soft_slider.value)
 
 func set_repair_speed(id: String, value: float) -> void:
-	if not OS.is_debug_build() or not repair_speed_sliders.has(id): return
+	if not GameMode.dev() or not repair_speed_sliders.has(id): return
 	if not is_finite(value): value = 1.0
 	value = clampf(value, MIN_REPAIR_SPEED, MAX_REPAIR_SPEED)
 	repair_speed_sliders[id].set_value_no_signal(value)
@@ -473,7 +496,7 @@ func set_repair_speed(id: String, value: float) -> void:
 	debug_repair_speed_changed.emit(id, applied)
 
 func load_repair_speeds() -> void:
-	if not OS.is_debug_build(): return
+	if not GameMode.dev(): return
 	var settings := ConfigFile.new()
 	if settings.load(repair_speed_settings_path) != OK: return
 	for entry in REPAIR_SPEEDS:
@@ -483,7 +506,7 @@ func load_repair_speeds() -> void:
 	set_glue_soft_time(float(soft) if soft is float or soft is int else Glue.DEFAULT_SOFT_TIME)
 
 func save_repair_speeds() -> void:
-	if not OS.is_debug_build(): return
+	if not GameMode.dev(): return
 	var settings := ConfigFile.new()
 	for entry in REPAIR_SPEEDS:
 		settings.set_value("speeds", entry[0], repair_speed_sliders[entry[0]].value)
@@ -533,7 +556,7 @@ func show_light_level(value: float) -> void:
 ## Applies a saved level, if any (play only; fixtures keep the default).
 func load_light_level() -> void:
 	var settings := ConfigFile.new()
-	if not OS.is_debug_build() or settings.load(light_settings_path) != OK: return
+	if not GameMode.dev() or settings.load(light_settings_path) != OK: return
 	var value: Variant = settings.get_value("lighting", "scene", light_slider.value)
 	if not (value is float or value is int): return
 	show_light_level(clampf(float(value), LIGHT_RANGE.x, LIGHT_RANGE.y))
@@ -586,17 +609,19 @@ func apply_turf_opacity() -> void:
 ## Applies saved turf opacities, if any (play only; fixtures keep the defaults).
 func load_turf_opacity() -> void:
 	var settings := ConfigFile.new()
-	if not OS.is_debug_build() or settings.load(map_settings_path) != OK: return
+	if not GameMode.dev() or settings.load(map_settings_path) != OK: return
 	for id in turf_sliders:
 		var value: Variant = settings.get_value("turf", id, turf_sliders[id].value)
 		if value is float or value is int: turf_sliders[id].set_value_no_signal(clampf(float(value), 0.0, 1.0))
 	apply_turf_opacity()
 
 ## Top-right frame-rate readout, above every other layer (build view, closeups, day fades).
+## Developer play only.
 func build_fps_counter() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "FpsCounter"
 	layer.layer = 60
+	layer.visible = GameMode.dev()
 	add_child(layer)
 	fps_label = Label.new()
 	fps_label.name = "Fps"
@@ -714,7 +739,7 @@ func build_repair_panel() -> void:
 	repair_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(repair_rows)
 	var settings := ConfigFile.new()
-	var enabled: bool = OS.is_debug_build() and settings.load(DEBUG_SETTINGS) == OK and settings.get_value("overlay", "repair_status", false)
+	var enabled: bool = GameMode.dev() and settings.load(DEBUG_SETTINGS) == OK and settings.get_value("overlay", "repair_status", false)
 	repair_toggle.set_pressed_no_signal(enabled)
 	repair_panel.visible = enabled
 	repair_toggle.toggled.connect(func(value: bool):
@@ -781,15 +806,10 @@ func enable_first_person() -> void:
 	reticle.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	reticle.offset_left = -6
 	reticle.offset_top = -12
-	interaction_hint = Label.new()
-	interaction_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	interaction_hint.add_theme_color_override("font_outline_color", Color.BLACK)
-	interaction_hint.add_theme_constant_override("outline_size", 3)
-	interaction_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	interaction_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	interaction_hint.offset_top = -100
-	interaction_hint.offset_bottom = -20
-	add_child(interaction_hint)
+	# The overlay's prompt sits under the crosshair: only what works on the aimed thing.
+	overlay = Overlay.instantiate()
+	add_child(overlay)
+	interaction_hint = overlay.prompt
 	notice_label = Label.new()
 	notice_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	notice_label.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -797,10 +817,16 @@ func enable_first_person() -> void:
 	notice_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	notice_label.offset_left = 24
 	notice_label.offset_top = 18
-	notice_label.offset_right = -24
+	# Clear of the shop bar on the right.
+	notice_label.offset_right = overlay.shop_bar.offset_left - 24
 	notice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	notice_label.text = "BENCH / REPAIR SHOP"
 	add_child(notice_label)
+	controls_label.text = "\n".join(["WASD  move", "Mouse  look", "E  interact with what you aim at", "Click  focus on a part / use the tool",
+		"Hold LMB  use the tool (blow, spray, heat)", "RMB + mouse  rotate the held part", "F  flip the held part", "R  focus on the held part",
+		"T  tool bag", "Q  put the tool away, then the part back", "N  neighbourhood map"] + (["B  build view"] if build_hint else [])
+		+ ["F1-F4  computer pages: board, bench, ledger, shop", "M  mute", "F5 / F9  quicksave / load", "Tab / Esc  release the mouse, this menu"])
+	menu_section_buttons.controls.get_parent().show()
 
 func set_menu_open(value: bool) -> void:
 	if not fps_mode: return
@@ -815,37 +841,34 @@ func update_reticle(hit: Dictionary, tools: Node, inspection: Node, service: Nod
 	var action: String = hit.get("action", "")
 	var prompt := ""
 	if seated: action = "seated"
+	# Only what works on the aimed thing; the hands panel shows the held items' keys and the
+	# Escape menu's Controls section the rest.
 	if parcel in ["held", "empty"]:
-		prompt = ("E / Click: set the parcel down here" if action == "desk" else "Carry the parcel to the repair desk") + "   |   Q: put it back on the hatch"
-		if parcel == "empty": prompt = "E / Click: set the empty box down on the floor or desk   |   Q: put it back"
-		interaction_hint.text = (prompt + "\nWASD: move   Mouse: look   Tab/Esc: release mouse") if captured else "Mouse released — Tab/Esc to resume"
+		prompt = "[E] set the parcel down here" if action == "desk" else "Carry the parcel to the repair desk"
+		if parcel == "empty": prompt = "[E] set the empty box down on the floor or desk"
+		interaction_hint.text = prompt if captured else "Mouse released — Tab/Esc to resume"
 		return
 	match action:
-		"seated": prompt = "Hold LMB + move mouse: rock the card in its slot   |   E: remove GPU"
-		"computer": prompt = "E / Click: use the shop computer"
-		"delivery_box": prompt = "E / Click: open the box"
-		"parcel": prompt = "E / Click: pick up the parcel"
-		"empty_box": prompt = "E / Click: pick up the empty box and move it aside"
-		"exit_door": prompt = "E / Click: leave the shop and end the day"
+		"seated": prompt = "[Hold LMB + move] rock the card in its slot   [E] remove GPU"
+		"computer": prompt = "[E] use the shop computer"
+		"delivery_box": prompt = "[E] open the box"
+		"parcel": prompt = "[E] pick up the parcel"
+		"empty_box": prompt = "[E] pick up the empty box and move it aside"
+		"exit_door": prompt = "[E] leave the shop and end the day"
 		"sealed_box": prompt = "Thermal camera, still sealed"
-		"screw", "screw_hole": prompt = "E: pick up GPU  |  Click: focus" if tools.equipped_tool != "" else "Screwdriver required"
-		"gpu": prompt = "E: pick up GPU  |  Click: focus" if tools.focus_tool() else "E: pick up / remove GPU"
-		"test_board": prompt = "E: connect / remove GPU"
-		"monitor_power": prompt = "E: monitor power"
-		"toolbox": prompt = "E / Click: unroll tool bag"
-		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen", "spray-gun": prompt = "E: pick up " + action.replace("-", " ")
-		"paint_colour": prompt = "E / Click: next paint colour"
-		"paint_finish": prompt = "E / Click: switch matte / gloss"
-		"cable": prompt = "E: connect / disconnect fan cable"
-		"assembly": prompt = "E: inspect GPU / lift loosened assembly"
+		"screw", "screw_hole": prompt = "[E] pick up GPU   [Click] focus" if tools.equipped_tool != "" else "Screwdriver required"
+		"gpu": prompt = "[E] pick up GPU   [Click] focus" if tools.focus_tool() else "[E] pick up / remove GPU"
+		"test_board": prompt = "[E] connect / remove GPU"
+		"monitor_power": prompt = "[E] monitor power"
+		"toolbox": prompt = "[E] unroll tool bag"
+		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen", "spray-gun": prompt = "[E] pick up " + action.replace("-", " ")
+		"paint_colour": prompt = "[E] next paint colour"
+		"paint_finish": prompt = "[E] switch matte / gloss"
+		"cable": prompt = "[E] connect / disconnect fan cable"
+		"assembly": prompt = "[E] inspect GPU / lift loosened assembly"
 		"desk":
-			if tools.equipped_tool != "" or service.held_part != "" or inspection.held: prompt = "E: place on desk"
-	# Q empties the tool hand first; only then does it return or refit the held part.
-	if inspection.held or service.held_part != "": prompt += "   |   RMB + mouse: rotate   F: flip   R: focus"
-	if tools.equipped_tool != "": prompt += "   |   Q: return tool"
-	elif inspection.held or service.held_part != "": prompt += "   |   Q: return/refit"
-	if tools.equipped_tool == "thermal-camera": prompt += "   |   Hold RMB: thermal view"
-	interaction_hint.text = (prompt + "\nWASD: move   Mouse: look   E: interact   " + ("B: build view   " if build_hint else "") + "N: map   Tab/Esc: release mouse") if captured else "Mouse released — Tab/Esc to resume"
+			if tools.equipped_tool != "" or service.held_part != "" or inspection.held: prompt = "[E] place on desk"
+	interaction_hint.text = prompt if captured else "Mouse released — Tab/Esc to resume"
 
 ## At the shop computer the cursor works the screen; the pause menu, reticle and hints stay
 ## away (the portal's own footer says how to step away).
@@ -907,7 +930,7 @@ func refresh(held: bool, moving: bool, tools: Node, service: Node, cleaning: Nod
 	toolbox_button.disabled = busy or station.installed
 	equip_button.visible = tools.equipped_tool == ""
 	equip_button.disabled = busy or station.installed or "screwdriver" in tools.locked
-	dev_blower_button.visible = OS.is_debug_build() and tools.equipped_tool == ""
+	dev_blower_button.visible = GameMode.dev() and tools.equipped_tool == ""
 	dev_blower_button.disabled = busy or station.installed or "dev-blower" in tools.locked
 	return_button.visible = tools.equipped_tool != ""
 	return_button.text = "Return " + tools.NAMES.get(tools.equipped_tool, "screwdriver")

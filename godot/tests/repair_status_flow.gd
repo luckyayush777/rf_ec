@@ -1,4 +1,5 @@
 extends SceneTree
+const GameMode = preload("res://scripts/game_mode.gd")
 var failures: Array[String] = []
 func expect(value: bool, message: String) -> void:
 	if not value:
@@ -46,7 +47,7 @@ func run() -> void:
 	expect(bench.hud.repair_rows.get_child_count() == rows.size(), "Overlay row count does not match the status")
 	expect((bench.hud.repair_rows.get_child(1).get_child(0) as ColorRect).color == Color("#5ec46f"), "Clean dust row was not green")
 	expect("broken" in bench.hud.repair_summary.text, "Overlay summary is missing")
-	expect(bench.hud.repair_toggle.visible == OS.is_debug_build(), "Overlay toggle is not limited to debug builds")
+	expect(bench.hud.repair_toggle.visible == GameMode.dev(), "Overlay toggle is not limited to debug builds")
 	bench.queue_free()
 	await process_frame
 	print("PASS: repair status rows for fresh, partial, repaired and disassembled cards, and overlay rendering" if failures.is_empty() else "FAIL: " + str(failures))

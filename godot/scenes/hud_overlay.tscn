@@ -1,0 +1,296 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/hud_overlay.gd" id="1"]
+
+[sub_resource type="StyleBoxFlat" id="Panel"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.105, 0.135, 0.155, 0.86)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="Paper"]
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 16.0
+content_margin_bottom = 14.0
+bg_color = Color(0.96, 0.94, 0.88, 0.97)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+shadow_color = Color(0, 0, 0, 0.35)
+shadow_size = 6
+
+[node name="HudOverlay" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1")
+
+[node name="ShopBar" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -372.0
+offset_top = 28.0
+offset_right = -16.0
+offset_bottom = 128.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Panel")
+
+[node name="Rows" type="VBoxContainer" parent="ShopBar"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Top" type="HBoxContainer" parent="ShopBar/Rows"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Money" type="Label" parent="ShopBar/Rows/Top"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.443, 0.902, 0.69, 1)
+theme_override_font_sizes/font_size = 24
+text = "$100"
+
+[node name="Gain" type="Label" parent="ShopBar/Rows/Top"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.443, 0.902, 0.69, 1)
+theme_override_font_sizes/font_size = 18
+text = "+$0"
+vertical_alignment = 1
+
+[node name="FundsTag" type="Label" parent="ShopBar/Rows/Top"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.62, 0.68, 0.71, 1)
+theme_override_font_sizes/font_size = 11
+text = "UNLIMITED FUNDS"
+vertical_alignment = 1
+
+[node name="Clock" type="Label" parent="ShopBar/Rows/Top"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "DAY 1  09:00"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="Job" type="Label" parent="ShopBar/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "No job on the bench"
+autowrap_mode = 3
+
+[node name="JobDetail" type="Label" parent="ShopBar/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.82, 0.84, 1)
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3
+
+[node name="Board" type="Label" parent="ShopBar/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.68, 0.71, 1)
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3
+
+[node name="Hatch" type="Label" parent="ShopBar/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.78, 0.36, 1)
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+
+[node name="Prompt" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -360.0
+offset_top = 22.0
+offset_right = 360.0
+offset_bottom = 80.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 17
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Hands" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -340.0
+offset_top = -96.0
+offset_right = 340.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Panel")
+
+[node name="Slots" type="HBoxContainer" parent="Hands"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="Left" type="VBoxContainer" parent="Hands/Slots"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="LeftTitle" type="Label" parent="Hands/Slots/Left"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.68, 0.71, 1)
+theme_override_font_sizes/font_size = 11
+text = "LEFT HAND"
+
+[node name="LeftItem" type="Label" parent="Hands/Slots/Left"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Empty"
+
+[node name="LeftKeys" type="Label" parent="Hands/Slots/Left"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.82, 0.84, 1)
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3
+
+[node name="Divider" type="VSeparator" parent="Hands/Slots"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Right" type="VBoxContainer" parent="Hands/Slots"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="RightTitle" type="Label" parent="Hands/Slots/Right"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.68, 0.71, 1)
+theme_override_font_sizes/font_size = 11
+text = "RIGHT HAND"
+
+[node name="RightItem" type="Label" parent="Hands/Slots/Right"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Empty"
+
+[node name="RightKeys" type="Label" parent="Hands/Slots/Right"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.82, 0.84, 1)
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3
+
+[node name="Receipt" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -352.0
+offset_top = 178.0
+offset_right = -36.0
+offset_bottom = 300.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Paper")
+
+[node name="Rows" type="VBoxContainer" parent="Receipt"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Stamp" type="Label" parent="Receipt/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.184, 0.561, 0.357, 1)
+theme_override_font_sizes/font_size = 24
+text = "PAID"
+
+[node name="Title" type="Label" parent="Receipt/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.17, 0.17, 0.17, 1)
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+
+[node name="RuleTop" type="HSeparator" parent="Receipt/Rows"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Lines" type="GridContainer" parent="Receipt/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 2
+columns = 2
+
+[node name="RuleBottom" type="HSeparator" parent="Receipt/Rows"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="TotalRow" type="HBoxContainer" parent="Receipt/Rows"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="TotalName" type="Label" parent="Receipt/Rows/TotalRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.17, 0.17, 0.17, 1)
+theme_override_font_sizes/font_size = 14
+text = "TOTAL"
+vertical_alignment = 1
+
+[node name="Total" type="Label" parent="Receipt/Rows/TotalRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.17, 0.17, 0.17, 1)
+theme_override_font_sizes/font_size = 22
+text = "$0"
+horizontal_alignment = 2
+
+[node name="Verdict" type="Label" parent="Receipt/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.3, 0.3, 0.3, 1)
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3

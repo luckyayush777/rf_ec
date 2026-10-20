@@ -10,6 +10,7 @@ extends Node
 ## One coat is on the shroud at a time (`coat_colour`/`coat_finish`). A full coat in the wrong
 ## paint can be sprayed over (it becomes the base); a coat still wet cannot be switched.
 ## Created by `workbench.gd` as `Paint`, after the cleaning controller is configured.
+const GameMode = preload("res://scripts/game_mode.gd")
 signal changed
 signal notice(text: String)
 ## Material used, as a `bill_of_materials.gd` CATALOG id; repair_jobs.gd charges it to the card.
@@ -369,7 +370,7 @@ func paint_as_asked() -> void:
 
 ## Debug: the respray done as asked, at once.
 func debug_finish() -> bool:
-	if not OS.is_debug_build() or satisfied(): return false
+	if not GameMode.dev() or satisfied(): return false
 	paint_as_asked()
 	return true
 
