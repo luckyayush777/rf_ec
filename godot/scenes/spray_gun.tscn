@@ -1,0 +1,24 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/spray-gun.glb" id="1_gun"]
+
+[node name="SprayGun" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_gun")]
+
+[node name="ColourLabel" type="Label3D" parent="."]
+transform = Transform3D(0.9703, 0.2419, 0, -0.2419, 0.9703, 0, 0, 0, 1, -0.005, 1.24, 0.392)
+pixel_size = 0.004
+text = "RED"
+font_size = 30
+outline_size = 8
+modulate = Color(0.96, 0.95, 0.9, 1)
+outline_modulate = Color(0.12, 0.13, 0.14, 1)
+
+[node name="FinishLabel" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.315, -0.12, 0.092)
+pixel_size = 0.002
+text = "GLOSS"
+font_size = 26
+outline_size = 0
+modulate = Color(0.2, 0.21, 0.22, 1)

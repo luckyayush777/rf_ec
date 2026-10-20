@@ -40,6 +40,8 @@ var blade_bead: MeshInstance3D
 var pad_material: StandardMaterial3D
 var tool_dir := Vector3.ZERO
 var tool_press := 0.0
+## Colour and finish buttons for the spray gun in hand.
+var paint_buttons: Array[Button] = []
 
 func configure(owner_bench: Node3D) -> void:
 	bench = owner_bench
@@ -131,7 +133,7 @@ func configure(owner_bench: Node3D) -> void:
 	for item in [["Flip part", "flip"], ["Return tool", "return"], ["Screwdriver", "screwdriver"], ["Air blower", "air-blower"], ["Dev blower", "dev-blower"],
 			["Spudger", "spudger"], ["IPA wipe", "ipa-wipe"], ["Paste syringe", "paste-syringe"], ["Fan oiler", "fan-oiler"],
 			["Loupe", "loupe"], ["Thermal camera (stand)", "thermal-camera"], ["Heat gun (stand)", "heat-gun"], ["Suction pen", "suction-pen"],
-			["Empty hands", ""], ["Close / Esc", "close"]]:
+			["Spray gun (stand)", "spray-gun"], ["Empty hands", ""], ["Close / Esc", "close"]]:
 		var button := Button.new()
 		button.text = item[0]
 		button.custom_minimum_size.y = 42
@@ -154,6 +156,15 @@ func configure(owner_bench: Node3D) -> void:
 		else:
 			button.pressed.connect(func(): bench.select_tool(id))
 			bench.hud.tool_buttons[id] = button
+	# The spray gun in hand is loaded from here: its cup and knob are out of reach in focus.
+	for item in [["paint-colour", func(): bench.paint.cycle_colour()], ["paint-finish", func(): bench.paint.toggle_finish()]]:
+		var button := Button.new()
+		button.name = "PaintColour" if item[0] == "paint-colour" else "PaintFinish"
+		button.custom_minimum_size.y = 42
+		button.set_meta("id", item[0])
+		button.pressed.connect(item[1])
+		bar.add_child(button)
+		paint_buttons.append(button)
 	bench.hud.tool_overlay = overlay
 	surface.gui_input.connect(view_input)
 	bench.service.notice.connect(func(message: String):
@@ -165,6 +176,8 @@ func configure(owner_bench: Node3D) -> void:
 	bench.bearing.opened_changed.connect(func():
 		if mode == "service": frame_view())
 	bench.glue.notice.connect(func(message: String):
+		if mode == "service": status.text = message)
+	bench.paint.notice.connect(func(message: String):
 		if mode == "service": status.text = message)
 	overlay.hide()
 
@@ -361,6 +374,12 @@ func frame_view() -> void:
 	if mode == "service" and bench.tools.equipped_tool in bench.tools.GLUE_TOOLS:
 		status.text = "WARRANTY GLUE  /  " + ("Hold LMB to heat every blob facing you until they go soft and glossy; flip for the other side" if bench.tools.equipped_tool == "heat-gun" else
 			"Hold LMB on softened glue to suck it off") + ("" if not bench.glue.sealed.is_empty() else ". No glue left on this card") + "   •   RMB drag: rotate   •   Wheel: zoom"
+	if mode == "service" and bench.tools.equipped_tool in bench.tools.PAINT_TOOLS:
+		var paint: Node = bench.paint
+		var blocked: String = paint.spray_block(subject)
+		var asked: String = "" if paint.wanted_colour == "" else "  (they asked for %s)" % paint.paint_label(paint.wanted_colour, paint.wanted_finish)
+		status.text = "RESPRAY  /  Gun: %s%s  /  " % [paint.paint_label(paint.gun_colour, paint.gun_finish), asked] + (
+			"Hold LMB and sweep the spray over the shroud; rotate to reach its sides" if blocked == "" else blocked) + "   •   RMB drag: rotate"
 	if mode == "service" and loupe_view():
 		status.text = "LOUPE  /  Click: centre and magnify   •   Wheel: zoom   •   RMB drag: rotate"
 		if subject == bench.gpu:
@@ -443,6 +462,8 @@ func view_input(event: InputEvent) -> void:
 				elif mode == "service" and bench.tools.equipped_tool in bench.tools.GLUE_TOOLS:
 					bench.glue.begin()
 					if bench.glue.sealed.is_empty(): status.text = "There is no glue on this card."
+				elif mode == "service" and bench.tools.equipped_tool in bench.tools.PAINT_TOOLS:
+					bench.paint.begin(subject)
 				elif mode == "service" and bench.tools.equipped_tool in bench.tools.SURFACE_TOOLS:
 					bench.paste.begin()
 					bench.bearing.begin()
@@ -491,6 +512,7 @@ func _input(event: InputEvent) -> void:
 			bench.paste.end()
 			bench.bearing.end()
 			bench.glue.end()
+			bench.paint.end()
 		if event.button_index == MOUSE_BUTTON_RIGHT: rotating = false
 
 func request_close() -> void:
@@ -538,6 +560,15 @@ func glue_under_pointer(delta: float) -> void:
 	if hit.is_empty() or not contains_subject(hit.mesh): return
 	bench.glue.work_at(hit, delta)
 
+## The spray travels along the view, the way the player sees the can pointed, onto the shroud
+## under the pointer.
+func paint_under_pointer(delta: float) -> void:
+	if mode != "service" or not bench.paint.spraying or not bench.ready_for_action(): return
+	if not Rect2(Vector2.ZERO, surface.size).has_point(cleaning_pointer): return
+	var hit: Dictionary = pick.surface_hit_at(cleaning_pointer, true)
+	if hit.is_empty() or not contains_subject(hit.mesh): return
+	bench.paint.spray_at(hit, (hit.point - camera.global_position).normalized(), delta, subject)
+
 func paste_progress() -> float:
 	var part := bearing_face()
 	if part != "": return bench.bearing.progress(part)
@@ -581,6 +612,14 @@ func _process(delta: float) -> void:
 	place_work_tool(delta)
 	bearing_under_pointer(delta)
 	glue_under_pointer(delta)
+	paint_under_pointer(delta)
+	var gun_in_hand: bool = mode == "service" and bench.tools.equipped_tool in bench.tools.PAINT_TOOLS
+	for button in paint_buttons:
+		button.visible = gun_in_hand
+		button.disabled = bench.paint.spraying
+	if gun_in_hand:
+		paint_buttons[0].text = "Colour: " + bench.paint.COLOURS[bench.paint.gun_colour].label.capitalize()
+		paint_buttons[1].text = "Finish: " + bench.paint.FINISHES[bench.paint.gun_finish].label.capitalize()
 	var id: String = bench.service.active_screw
 	if id != "": selected_screw = id
 	puff_view.visible = bench.cleaning.puffs.visible
@@ -591,4 +630,4 @@ func _process(delta: float) -> void:
 		(lens.get_node("Magnification") as Label).text = "%d×" % maxi(1, roundi(2.0 / zoom))
 	elif zoom < VIEW_ZOOM:
 		zoom = VIEW_ZOOM
-	progress.value = subject_cleaning_progress() * 100 if bench.tools.blower_equipped() else paste_progress() * 100 if bench.tools.equipped_tool in bench.tools.SURFACE_TOOLS else bench.glue.progress() * 100 if bench.tools.equipped_tool in bench.tools.GLUE_TOOLS else bench.service.turns[selected_screw].progress * 100 if bench.service.turns.has(selected_screw) else 0
+	progress.value = subject_cleaning_progress() * 100 if bench.tools.blower_equipped() else paste_progress() * 100 if bench.tools.equipped_tool in bench.tools.SURFACE_TOOLS else bench.glue.progress() * 100 if bench.tools.equipped_tool in bench.tools.GLUE_TOOLS else bench.paint.progress() * 100 if bench.tools.equipped_tool in bench.tools.PAINT_TOOLS else bench.service.turns[selected_screw].progress * 100 if bench.service.turns.has(selected_screw) else 0

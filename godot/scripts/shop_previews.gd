@@ -22,7 +22,8 @@ const TOOL_SCENES := {
 	"thermal-camera": "res://scenes/thermal_camera.tscn",
 	"dev-blower": "res://scenes/dev_blower.tscn",
 	"heat-gun": "res://scenes/heat_gun.tscn",
-	"suction-pen": "res://scenes/suction_pen.tscn"}
+	"suction-pen": "res://scenes/suction_pen.tscn",
+	"spray-gun": "res://scenes/spray_gun.tscn"}
 
 var views := {}
 var turntables := {}
@@ -49,7 +50,12 @@ func _process(delta: float) -> void:
 
 func make_model(id: String, shop: Node) -> Node3D:
 	if TOOL_SCENES.has(id): return load(TOOL_SCENES[id]).instantiate()
-	if shop.equipment.has(id): return copy(shop.equipment[id])
+	var piece: String = shop.piece_of(id)
+	if shop.equipment.has(piece):
+		var model := copy(shop.equipment[piece])
+		# Both test bench tiers are one piece; each card shows its own look.
+		if piece == shop.BENCH: shop.dress(model, id == shop.RIG)
+		return model
 	match id:
 		"lighting": return lamp_prop()
 		"refurbishment": return paint_prop()

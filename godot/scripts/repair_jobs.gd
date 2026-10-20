@@ -12,6 +12,9 @@ extends Node
 ## and it colours their household on the map.
 ## Every returned card gets a quality report (`repair_quality.gd`). A card goes back once it is
 ## reassembled and out of hand; nobody pays for a card that is still broken.
+## Some customers want a mod rather than a repair: a respray of the fan shroud in a colour they
+## name (`mod` "repaint", `paint` a gpu_paint.gd colour, `finish` gloss or matte), quoted at REPAINT_QUOTE with nothing to
+## diagnose. Progression rolls them (MOD_SHARE) and opens with one.
 ## In first-person play a customer's card is walked to the hatch by a member of the household,
 ## rolled at random when the job is accepted (`job.person`), and the same person comes back to
 ## collect it, looking as pleased as their rating. A tech's card comes through the trade slot
@@ -28,6 +31,7 @@ const AudioMix = preload("res://scripts/audio_mix.gd")
 const Visitor = preload("res://scripts/visitor.gd")
 const Quality = preload("res://scripts/repair_quality.gd")
 const TechReputation = preload("res://scripts/tech_reputation.gd")
+const Paint = preload("res://scripts/gpu_paint.gd")
 ## A cash register rings up every paid return; a tip adds a short happy motif just after it.
 const KACHING = preload("res://assets/sounds/payment_kaching.wav")
 const TIP_SOUND = preload("res://assets/sounds/payment_tip.wav")
@@ -62,6 +66,14 @@ const FAULTS := {
 			"It started making a gritty buzzing noise last week."]}}
 ## Faults the board does not roll yet (no repair exists) but a customer would still notice.
 const UNROLLED := {"connector": {"persists": "the screen still cuts out"}}
+## A mod left unfinished, as the customer puts it.
+const UNFINISHED := {"paint": {"persists": "the fan isn't the paint I asked for"}}
+## Share of progression's rolled requests that are resprays, and what one is quoted at: about a
+## tagged dust job's pay. A respray bills labour and paint, with no diagnosis.
+const MOD_SHARE := 0.2
+const REPAINT_QUOTE := 40
+const REPAINT_NOTES := ["Can you spray the fan shroud %s? Want it to match my case.", "Paint the fan %s please!",
+	"My kid wants the fan %s. Can you respray it?", "Respray the fan cover %s, ta", "Fan shroud in %s. Make it look fast!"]
 const MODEL := "710 2GB low-profile"
 ## Share of requests referred by techs. The opening board's first request is always one, so
 ## the first card arrives tagged with its faults: the soft tutorial.
@@ -93,7 +105,7 @@ const SAME_DAY_TIP_CHANCE := 0.5
 const TIP_SHARE := Vector2(0.1, 0.25)
 const MIN_TIP := 2
 ## How a customer remembers each fault after it was put right.
-const REMEMBERED := {"dust": "clogged fan", "paste": "dried paste", "bearing": "grinding fan", "connector": "flaky connector"}
+const REMEMBERED := {"dust": "clogged fan", "paste": "dried paste", "bearing": "grinding fan", "connector": "flaky connector", "paint": "fan respray"}
 ## Reproducible boards (`reseed`). Launched with `-- --seed=N`, every job roll comes from N: the
 ## board, faults, brands, symptoms, notes, households, people, tips and each card's dust.
 ## `-- --ladder` posts LADDER's cards first, easiest first, then rolls as usual; it seeds with
@@ -183,16 +195,22 @@ func configure(world: Node3D, delivery_box: Node3D, empty_bench: bool) -> void:
 		bench.gpu_style.apply_brand(walk_in.brand)
 	bench.paste.consumed.connect(record_use)
 	bench.bearing.consumed.connect(record_use)
+	bench.paint.consumed.connect(record_use)
 	changed.emit()
 
-## The opening board. Progression opens on the starter jobs; otherwise the first request is a
-## tech referral. A ladder replaces either with its cards.
+## The opening board. Progression opens on the starter jobs (the blower-only clean, a tech's
+## paste card that needs only its tools, and a customer's respray); otherwise the first request
+## is a tech referral. A ladder replaces either with its cards.
 func post_board() -> void:
 	offers.clear()
 	if bench.progression_enabled and ladder_left.is_empty():
 		offers.append(make_exterior_job())
-		offers.append(make_job(["paste"], "tech"))
-		offers.append(make_job(["bearing"], "customer"))
+		# The early tech card needs only its tools: never glued, even on a megacorp card.
+		var paste_card := make_job(["paste"], "tech")
+		paste_card.glued = []
+		offers.append(paste_card)
+		var respray := make_repaint_job()
+		offers.append(respray if not respray.is_empty() else make_job(["bearing"], "customer"))
 	while offers.size() < offer_count():
 		offers.append(make_job([], "tech" if offers.is_empty() and ladder_left.is_empty() else ""))
 
@@ -298,6 +316,9 @@ func next_brand() -> String:
 ## referral when no household is free to call.
 func make_job(faults: Array = [], source := "") -> Dictionary:
 	if faults.is_empty() and source == "" and not ladder_left.is_empty(): return next_rung()
+	if faults.is_empty() and source == "" and bench.progression_enabled and rng.randf() < MOD_SHARE:
+		var respray := make_repaint_job()
+		if not respray.is_empty(): return respray
 	var kinds: Array[String] = []
 	kinds.assign(faults if not faults.is_empty() else roll_faults())
 	var rolled := source == ""
@@ -326,6 +347,28 @@ func make_job(faults: Array = [], source := "") -> Dictionary:
 			"complaint": NOTES[rng.randi_range(0, NOTES.size() - 1)], "quote": DIAGNOSIS_FEE + fault_pay}, true)
 	next_id += 1
 	return job
+
+## A household wants its working card's fan shroud resprayed in a colour and finish from
+## gpu_paint.gd, for the fixed REPAINT_QUOTE. Never glued: the owner has had it open before.
+## Empty when no household is free to ask.
+func make_repaint_job() -> Dictionary:
+	var household := neighbourhood.pick(busy_homes(), rng, true)
+	if household.is_empty(): return {}
+	var colours: Array = Paint.COLOURS.keys()
+	var paint: String = colours[rng.randi_range(0, colours.size() - 1)]
+	var finishes: Array = Paint.FINISHES.keys()
+	var finish: String = finishes[rng.randi_range(0, finishes.size() - 1)]
+	var note: String = REPAINT_NOTES[rng.randi_range(0, REPAINT_NOTES.size() - 1)] % Paint.paint_label(paint, finish)
+	var brand := next_brand()
+	var none: Array[String] = []
+	var job := {"id": next_id, "source": "customer", "mod": "repaint", "paint": paint, "finish": finish, "brand": brand, "model": brand + " " + MODEL,
+		"faults": none, "state": "offer", "bom": Materials.new(), "accepted_at": -1.0, "unboxed_at": -1.0, "glued": [],
+		"home": household.get("id", ""), "customer": household.get("resident", "Walk-in"), "pay": 0, "complaint": note, "quote": REPAINT_QUOTE}
+	next_id += 1
+	return job
+
+static func is_respray(job: Dictionary) -> bool:
+	return job.get("mod", "") == "repaint"
 
 ## Makes a tech job `tech`'s referral ([signature, shop] from `TechReputation.NETWORK`).
 static func refer(job: Dictionary, tech: Array) -> void:
@@ -439,6 +482,9 @@ func regular_text(job: Dictionary) -> String:
 	var last: Dictionary = visits.back()
 	var ago: int = day() - last.day
 	var when: String = "today" if ago <= 0 else "yesterday" if ago == 1 else "%d days ago" % ago
+	if last.faults == ["paint"]:
+		return "%s again: you resprayed %s's card %s." % [household.resident, last.name, when] if last.fixed else \
+			"%s again: %s's card went back without the paint they asked for %s." % [household.resident, last.name, when]
 	if not last.fixed: return "%s again: %s's card went back still broken %s." % [household.resident, last.name, when]
 	var what: Array[String] = []
 	for kind in last.faults: what.append(REMEMBERED.get(kind, String(kind)))
@@ -457,7 +503,7 @@ func unbox() -> void:
 	changed.emit()
 	await box.open()
 	bench.gpu_style.apply_brand(job.brand)
-	apply_faults(job.faults, job.get("exterior_clean", false), job.get("glued", []))
+	apply_faults(job.faults, job.get("exterior_clean", false), job.get("glued", []), job.get("paint", ""), job.get("finish", "gloss"))
 	var gpu: Node3D = bench.gpu
 	var home: Transform3D = gpu.get_parent().global_transform * bench.inspection.home
 	var bounds: AABB = home * preload("res://scripts/asset_contract.gd").bounds_in(gpu)
@@ -482,9 +528,11 @@ func unbox() -> void:
 	changed.emit()
 
 ## Lays out the card's faults; everything not rolled starts healthy. `glued` lists the screws a
-## megacorp sealed under glue.
-func apply_faults(faults: Array, exterior_only := false, glued: Array = []) -> void:
+## megacorp sealed under glue; `paint` and `finish` are what a respray asked for (else the shroud
+## keeps its brand plastic). The brand must already be applied.
+func apply_faults(faults: Array, exterior_only := false, glued: Array = [], paint := "", finish := "gloss") -> void:
 	bench.glue.set_sealed(glued)
+	bench.paint.set_job(paint, finish)
 	bench.cleaning.reset_dust("dust" in faults, exterior_only)
 	if "paste" in faults: bench.paste.reset_dried()
 	else: bench.paste.set_fresh()
@@ -502,7 +550,14 @@ func problems() -> Array[String]:
 	if paste.dried or not paste.seated or paste.quality < RepairStatus.GOOD_CONTACT: found.append("paste")
 	if bench.bearing.dry or not bench.bearing.opened.is_empty(): found.append("bearing")
 	if bench.connector.state != "ok": found.append("connector")
+	if not bench.paint.satisfied(): found.append("paint")
 	return found
+
+## How a client describes a problem still there when the card comes back.
+static func persists(kind: String) -> String:
+	for table in [FAULTS, UNROLLED, UNFINISHED]:
+		if table.has(kind): return table[kind].persists
+	return "it's still not right"
 
 ## Empty when the card can go back; otherwise what still has to happen first.
 func return_block() -> String:
@@ -537,7 +592,7 @@ func return_card() -> Dictionary:
 	var paid := left.is_empty()
 	var amount: int = (job.pay if is_tech(job) else invoice.dollars) if paid else 0
 	var complaints: Array[String] = []
-	for kind in left: complaints.append((FAULTS[kind] if FAULTS.has(kind) else UNROLLED[kind]).persists)
+	for kind in left: complaints.append(persists(kind))
 	var said := " and ".join(complaints)
 	var feedback: String = "Works perfectly, thanks!" if paid else said.left(1).to_upper() + said.substr(1) + "."
 	var quality := Quality.assess(left, days, EXPECTED_DAYS)
@@ -554,11 +609,11 @@ func return_card() -> Dictionary:
 		var rating := rate(paid, invoice.dollars, job.quote, days, rng)
 		stars = rating.stars
 		tip = rating.tip
-		if paid: feedback = "Works perfectly! " + " ".join(rating.remarks)
+		if paid: feedback = ("Looks brilliant! " if is_respray(job) else "Works perfectly! ") + " ".join(rating.remarks)
 		if job.home != "":
 			var person: Dictionary = job.get("person", {})
 			opened = neighbourhood.record(job.home, stars, {"day": day(), "name": person.get("first", job.customer),
-				"faults": job.faults, "fixed": paid, "stars": stars})
+				"faults": ["paint"] if is_respray(job) else job.faults, "fixed": paid, "stars": stars})
 	amount += tip
 	balance += amount
 	if amount > 0: play_payment(tip > 0)
@@ -623,10 +678,11 @@ func delivery_minutes(job: Dictionary) -> float:
 static func billed_minutes(minutes: float) -> int:
 	return maxi(1, ceili(minutes / BILL_INCREMENT - 0.0001)) * BILL_INCREMENT
 
-## A customer's itemised bill so far: diagnosis, labour at the current rate and the bill of
-## materials. Lines and totals in cents; the customer pays whole dollars.
+## A customer's itemised bill so far: diagnosis (none for a respray), labour at the current rate
+## and the bill of materials. Lines and totals in cents; the customer pays whole dollars.
 func bill(job: Dictionary) -> Dictionary:
-	var lines: Array[Dictionary] = [{"label": "Diagnosis", "cents": DIAGNOSIS_FEE * 100}]
+	var lines: Array[Dictionary] = []
+	if not is_respray(job): lines.append({"label": "Diagnosis", "cents": DIAGNOSIS_FEE * 100})
 	var minutes := billed_minutes(labor_minutes(job))
 	lines.append({"label": "Labour %s @ $%d/h" % [duration_text(minutes), labor_rate], "cents": minutes * labor_rate * 100 / 60})
 	for line in job.bom.lines():
@@ -780,6 +836,9 @@ func restored_job(saved: Dictionary) -> Dictionary:
 	job.brand = brand
 	job.model = brand + " " + MODEL
 	if neighbourhood.home(saved.get("home", "")).is_empty(): job.home = ""
+	# A respray in a colour this build no longer mixes goes on in the first one it does.
+	if is_respray(job) and not Paint.COLOURS.has(job.get("paint", "")): job.paint = Paint.COLOURS.keys()[0]
+	if is_respray(job) and not Paint.FINISHES.has(job.get("finish", "")): job.finish = "gloss"
 	if not job.has("id"):
 		job.id = next_id
 		next_id += 1
@@ -788,12 +847,18 @@ func restored_job(saved: Dictionary) -> Dictionary:
 		if not job.has(key): job[key] = fresh[key]
 	if job.get("source", "") not in ["tech", "customer"]: job.source = "tech"
 	if not is_tech(job) and not job.has("quote"):
-		job.quote = DIAGNOSIS_FEE + faults.reduce(func(total, kind): return total + FAULTS[kind].pay, 0)
+		job.quote = REPAINT_QUOTE if is_respray(job) else DIAGNOSIS_FEE + faults.reduce(func(total, kind): return total + FAULTS[kind].pay, 0)
 	return job
 
-## A scenario's card, rolled through `make_job` and already accepted.
+## A scenario's card, rolled through `make_job` (or `make_repaint_job` for `mod` "repaint", in
+## the recipe's `paint` colour and `finish`) and already accepted.
 func card_from(recipe: Dictionary) -> Dictionary:
-	var job := make_job(recipe.get("faults", []), recipe.get("source", ""))
+	var job := make_repaint_job() if recipe.get("mod", "") == "repaint" else {}
+	if not job.is_empty():
+		if Paint.COLOURS.has(recipe.get("paint", "")): job.paint = recipe.paint
+		if Paint.FINISHES.has(recipe.get("finish", "")): job.finish = recipe.finish
+		job.complaint = REPAINT_NOTES[0] % Paint.paint_label(job.paint, job.finish)
+	if job.is_empty(): job = make_job(recipe.get("faults", []), recipe.get("source", ""))
 	if recipe.get("brand", "") in GpuStyle.BRANDS:
 		job.brand = recipe.brand
 		job.model = job.brand + " " + MODEL

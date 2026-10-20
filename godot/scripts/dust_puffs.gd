@@ -11,11 +11,14 @@ const CHIP_COLOR := Color(0.47, 0.47, 0.45)
 ## Mask bytes lifted per puff, and thick-felt bytes per flake.
 const BYTES_PER_PUFF := 180.0
 const BYTES_PER_FLAKE := 500.0
+## Paint mist puffs per second of spraying.
+const MIST_PER_SECOND := 9.0
 
 var particles: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
 var puff_budget := 0.0
 var flake_budget := 0.0
+var mist_budget := 0.0
 var buffer := PackedFloat32Array()
 
 func _init() -> void:
@@ -51,6 +54,15 @@ func burst(point: Vector3, normal: Vector3, jet: Vector3, lifted: int, felt: int
 	while flake_budget >= 1.0:
 		flake_budget -= 1.0
 		spawn(point, normal, away, true)
+
+## Spray paint that bounces off the part as a thin coloured haze, `seconds` of spraying at a time.
+func mist(point: Vector3, normal: Vector3, jet: Vector3, seconds: float, color: Color) -> void:
+	if jet.dot(normal) > 0.0: normal = -normal
+	var away := (jet - 2.0 * jet.dot(normal) * normal).normalized()
+	mist_budget = minf(mist_budget + seconds * MIST_PER_SECOND, 4.0)
+	while mist_budget >= 1.0:
+		mist_budget -= 1.0
+		spawn(point, normal, away, false, color)
 
 ## Hard paste glaze breaking off under a blade: small grey chips that hop off and fall.
 func chip(point: Vector3, normal: Vector3, count: int) -> void:

@@ -17,6 +17,7 @@ const ShopInventory = preload("res://scripts/shop_inventory.gd")
 const StarterShop = preload("res://scripts/starter_shop.gd")
 const BuildView = preload("res://scripts/build_view.gd")
 const Glue = preload("res://scripts/gpu_glue.gd")
+const Paint = preload("res://scripts/gpu_paint.gd")
 const NeighbourhoodMap = preload("res://scripts/neighbourhood_map.gd")
 const MapDisplay = preload("res://scripts/map_display.gd")
 const RefitFeedback = preload("res://scripts/refit_feedback.gd")
@@ -70,6 +71,8 @@ var refit_feedback: Node
 var connector: Node
 ## Megacorp warranty glue over the screws (gpu_glue.gd).
 var glue: Node
+## A customer's respray of the fan shroud (gpu_paint.gd).
+var paint: Node
 ## The neighbourhood map: N shows it over the view; the bought wall screen shows it too.
 var map_overlay: Control
 var map_display: Node3D
@@ -178,6 +181,10 @@ func _ready() -> void:
 	bearing.configure(self)
 	service.refit_block = bearing.refit_block
 	testing_station.bearing = bearing
+	paint = Paint.new()
+	paint.name = "Paint"
+	add_child(paint)
+	paint.configure(self)
 	# After the paste and bearing: it judges their state as an assembly goes back on.
 	refit_feedback = RefitFeedback.new()
 	refit_feedback.name = "RefitFeedback"
@@ -298,6 +305,7 @@ func _ready() -> void:
 		bearing.set_muted(service.muted)
 		refit_feedback.set_muted(service.muted)
 		glue.set_muted(service.muted)
+		paint.set_muted(service.muted)
 		jobs.set_muted(service.muted)
 		testing_station.set_muted(service.muted)
 		test_monitor.set_muted(service.muted)
@@ -322,6 +330,7 @@ func _ready() -> void:
 	paste.notice.connect(hud.set_status)
 	bearing.notice.connect(hud.set_status)
 	glue.notice.connect(hud.set_status)
+	paint.notice.connect(hud.set_status)
 	connector.notice.connect(hud.set_status)
 	refresh_ui()
 	hud.refresh_paste(paste)
@@ -458,6 +467,7 @@ func debug_fix_and_return() -> void:
 	paste.set_fresh()
 	bearing.set_oiled()
 	connector.set_state("ok")
+	paint.debug_finish()
 	var result: Dictionary = jobs.return_card()
 	if result.is_empty(): hud.set_status("Debug: the card could not go back: " + jobs.last_refusal)
 
@@ -511,6 +521,7 @@ func refresh_ui() -> void:
 			"Click the GPU to look over its gold fingers through the loupe." if tools.equipped_tool == "loupe" else
 			"Click the GPU, then hold LMB to heat every glue blob facing you until they go soft. Q returns the gun to its stand." if tools.equipped_tool == "heat-gun" else
 			"Click the GPU, then hold on softened glue to suck it off. Q returns the pen to the tool roll." if tools.equipped_tool == "suction-pen" else
+			"Spray gun loaded with %s. Click the detached fan assembly, then hold LMB and sweep the spray over the shroud. Q returns the gun to its stand." % paint.paint_label(paint.gun_colour, paint.gun_finish) if tools.equipped_tool == "spray-gun" else
 			"RMB + mouse rotates the held part. Aim at a clear table spot and press E to place it; Q refits it." if service.held_part != "" else
 			"GPU in left hand. E places it at the green marker; RMB rotates, F flips, Q returns it to the holder." if inspection.held else
 			"Aim at the GPU or a tool and press E." + ("" if "thermal-camera" in tools.locked else " The orange instrument is the thermal camera."))
@@ -538,6 +549,7 @@ func cancel_press() -> void:
 	if paste != null: paste.end()
 	if bearing != null: bearing.end()
 	if glue != null: glue.end()
+	if paint != null: paint.end()
 	testing_station.end_wiggle()
 	dragging_button = 0
 	service_press = false
@@ -625,7 +637,10 @@ func activate(screen_position: Vector2, pickup_with_tool: bool = false) -> void:
 		"sealed_box": hud.set_status("The thermal camera is still sealed in its box. It stays packed for now.")
 		"monitor_power": test_monitor.toggle_power()
 		"test_board": toggle_test_gpu()
-		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen": tools.grab(hit.action)
+		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen", "spray-gun": tools.grab(hit.action)
+		# The spray gun on its stand is loaded by clicking it: the cup for colour, the knob for finish.
+		"paint_colour": paint.cycle_colour()
+		"paint_finish": paint.toggle_finish()
 		"toolbox":
 			open_tool_menu()
 		"cable": service.toggle_cable()

@@ -8,9 +8,9 @@ extends RefCounted
 ## saves loading as the game grows, and what makes a scenario a short file of only what differs
 ## from a fresh start (see `scenarios/`). Saves keep the shop exactly; the card keeps its
 ## coarse repair state: parts off and where they lie, screws in the tray, the cable, which parts
-## are dust-free, the paste cell by cell, the bearing's shaft and oil and the glue still on.
-## Dust patterns, half-done strokes, softened glue and an opened fan reset to the start of that
-## step; tools go back in the roll and a held or tested card back in its holder.
+## are dust-free, the paste cell by cell, the bearing's shaft and oil, the glue still on and
+## whether a respray is done. Dust patterns, half-done strokes, softened glue, a half-sprayed
+## shroud and an opened fan reset to the start of that step; tools go back in the roll and a held or tested card back in its holder.
 const Jobs = preload("res://scripts/repair_jobs.gd")
 ## The format this build writes. Bump it and add an `upgrade` step whenever a saved key is
 ## renamed, moved or changes meaning; new keys need none.
@@ -51,7 +51,7 @@ static func capture(bench: Node3D, label := "") -> ConfigFile:
 		var desk: Node3D = bench.get_node("RepairDesk")
 		write(config, "bench", {"service": bench.service.save_state(desk), "dust": bench.cleaning.save_state(),
 			"paste": bench.paste.save_state(), "bearing": bench.bearing.save_state(), "glue": bench.glue.save_state(),
-			"connector": bench.connector.state})
+			"paint": bench.paint.save_state(), "connector": bench.connector.state})
 	var rig: Node = bench.camera_rig
 	if rig.body != null:
 		write(config, "player", {"position": rig.body.global_position, "yaw": rig.look_yaw, "pitch": rig.look_pitch})
@@ -114,6 +114,7 @@ static func apply(bench: Node3D, config: ConfigFile) -> void:
 			bench.bearing.load_state(card.get("bearing", {}))
 			bench.cleaning.load_state(card.get("dust", {}))
 			bench.glue.load_state(card.get("glue", {}))
+			bench.paint.load_state(card.get("paint", {}))
 			if card.get("connector", "ok") in bench.connector.STATES: bench.connector.set_state(card.get("connector", "ok"))
 		bench.park_delivery_box()
 	var player := section(config, "player")
@@ -145,7 +146,7 @@ static func set_up_card(bench: Node3D) -> void:
 	var dust_rng: RandomNumberGenerator = bench.cleaning.dust_rng
 	var dust_state := dust_rng.state
 	bench.gpu_style.apply_brand(job.brand)
-	jobs.apply_faults(job.faults, job.get("exterior_clean", false), job.get("glued", []))
+	jobs.apply_faults(job.faults, job.get("exterior_clean", false), job.get("glued", []), job.get("paint", ""), job.get("finish", "gloss"))
 	dust_rng.state = dust_state
 	bench.gpu.transform = bench.inspection.home
 	bench.gpu.visible = true

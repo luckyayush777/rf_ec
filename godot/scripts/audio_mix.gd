@@ -26,6 +26,7 @@ const COUNTER_BELL := &"CounterBell"
 const BUILD_PLACE := &"BuildPlace"
 const HEAT_GUN := &"HeatGun"
 const SUCTION_PEN := &"SuctionPen"
+const SPRAY_PAINT := &"SprayPaint"
 const PAYMENT := &"Payment"
 const TIP := &"Tip"
 const PART_SNAP := &"PartSnap"
@@ -51,6 +52,7 @@ const CHANNELS := [
 	[OIL_DROP, "Bearing oil drop"],
 	[HEAT_GUN, "Heat gun"],
 	[SUCTION_PEN, "Suction pen"],
+	[SPRAY_PAINT, "Spray paint hiss"],
 	[UNBOX, "Unboxing"],
 	[SET_DOWN, "Card set down"],
 	[SHUTTER, "Delivery hatch shutter"],

@@ -165,12 +165,15 @@ func run() -> void:
 	var result: Dictionary = jobs.return_card()
 	expect(result.get("paid", false) and result.get("amount", 0) == 25, "Finished starter clean did not pay")
 	expect(jobs.offers.any(func(job): return job.get("exterior_clean", false)), "The board ran out of starter work")
-	# Buying a complete repair kit still requires placing the testing station.
+	# A tech's tagged card needs only its tools; a customer's card still needs the placed station.
 	for id in shop.catalog_ids("Tools"):
 		if not shop.owns(id): expect(shop.purchase(id), "Could not buy " + id)
 	expect(bench.tools.thermal_camera.is_visible_in_tree(), "Purchased thermal camera did not appear on its stand")
+	expect(jobs.missing_equipment(paste_job).is_empty(), "A tech's tagged card still needed more than its tools: %s" % [jobs.missing_equipment(paste_job)])
+	var customer_job: Dictionary = jobs.make_job(["dust"], "customer")
+	customer_job.glued = []
 	expect(shop.purchase("test-station"), "Could not buy testing station")
-	expect(not jobs.missing_equipment(paste_job).is_empty(), "A stored station unlocked jobs before placement")
+	expect(not jobs.missing_equipment(customer_job).is_empty(), "A stored station unlocked customer jobs before placement")
 	await stand(bench, Vector3(20, -4.35, 2), Vector3(26, 0, -10))
 	# Build view: B lifts the camera straight over the plan, frees the cursor and hides the ceiling.
 	var build: Node = bench.build_view
@@ -251,7 +254,7 @@ func run() -> void:
 	expect(not build.active and bench.camera_rig.captured, "B did not leave build view")
 	await create_timer(0.65).timeout
 	expect(ceiling.visible and bench.ready_for_action(), "Leaving build view did not restore the room")
-	expect(jobs.missing_equipment(paste_job).is_empty() and jobs.accept(paste_job.id), "Equipped shop did not unlock repair jobs")
+	expect(jobs.missing_equipment(customer_job).is_empty() and jobs.accept(paste_job.id), "Equipped shop did not unlock repair jobs")
 	while bench.delivery_window.busy(): await process_frame
 	# The shifted tray must still catch every removed screw.
 	jobs.apply_faults([])

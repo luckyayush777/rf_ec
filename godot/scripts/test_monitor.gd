@@ -54,6 +54,9 @@ const LINK_FPS := {16: 60, 8: 34, 4: 18, 1: 8}
 var powered := false
 var connected := false
 var simulated_fps := 60
+## Whether the screen shows the sensor readout (lap, clock, core temperature). The budget test
+## rig's monitor does not; it shows only the picture and frame rate.
+var sensors := true
 ## The card's own sensors, as monitoring software would report them.
 var core_c := 0
 var clock_mhz := Thermal.BOOST_CLOCK
@@ -148,6 +151,10 @@ func set_sensors(core: float, clock: int, errors: float) -> void:
 	throttle = clampf(float(Thermal.BOOST_CLOCK - clock) / (Thermal.BOOST_CLOCK - Thermal.THROTTLED_CLOCK), 0.0, 1.0)
 	update_rate()
 	if stats.visible: update_face()
+
+func show_sensors(value: bool) -> void:
+	sensors = value
+	update_face()
 
 func set_link(width: int) -> void:
 	if width == link_width: return
@@ -433,6 +440,6 @@ func update_face() -> void:
 		readout.text = "RALLY  PCIe x%d" % link_width
 	fps_readout.visible = has_picture()
 	fps_readout.text = "SIM %02d FPS" % simulated_fps
-	stats.visible = has_picture()
+	stats.visible = has_picture() and sensors
 	stats.text = "LAP %d\n%s\nMHZ\n%d\nGPU\n%d°C" % [lap, lap_clock(), clock_mhz, core_c]
 	if not has_picture(): texture.update(image)

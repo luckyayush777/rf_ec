@@ -833,7 +833,9 @@ func update_reticle(hit: Dictionary, tools: Node, inspection: Node, service: Nod
 		"test_board": prompt = "E: connect / remove GPU"
 		"monitor_power": prompt = "E: monitor power"
 		"toolbox": prompt = "E / Click: unroll tool bag"
-		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen": prompt = "E: pick up " + action.replace("-", " ")
+		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen", "spray-gun": prompt = "E: pick up " + action.replace("-", " ")
+		"paint_colour": prompt = "E / Click: next paint colour"
+		"paint_finish": prompt = "E / Click: switch matte / gloss"
 		"cable": prompt = "E: connect / disconnect fan cable"
 		"assembly": prompt = "E: inspect GPU / lift loosened assembly"
 		"desk":

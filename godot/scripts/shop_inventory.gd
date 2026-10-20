@@ -21,8 +21,10 @@ const CATALOG := {
 	"thermal-camera": {"name": "Thermal camera", "price": 350, "section": "Tools", "description": "Inspect surface temperatures. Arrives on its bench stand."},
 	"heat-gun": {"name": "Heat gun", "price": 40, "section": "Tools", "description": "Softens megacorp warranty glue over screws. Arrives on its bench stand."},
 	"suction-pen": {"name": "Suction pen", "price": 30, "section": "Tools", "description": "Sucks softened glue off screw heads. Rolls into its tool-roll pocket."},
+	"spray-gun": {"name": "Spray gun", "price": 15, "section": "Tools", "description": "Respray a customer's fan shroud. Click its cup for red, green, blue, white or black, its knob for matte or gloss. Arrives on its bench stand; paint included for now."},
 	"dev-blower": {"name": "Dev blower", "price": 500, "section": "Tools", "description": "Development tool: fast, broad dust removal."},
-	"test-station": {"name": "GPU testing station", "price": 400, "section": "Equipment", "description": "Test board, monitor and compact table. Place it to unlock repair and diagnosis work."},
+	"test-rig": {"name": "Budget test rig", "price": 150, "section": "Equipment", "description": "The test board on an old tabletop over two crates. Its monitor shows the picture and frame rate, no temperature or clock. Opens customers' cards."},
+	"test-station": {"name": "GPU testing station", "price": 400, "section": "Equipment", "description": "Test board, monitor with temperature and clock readout, and compact table. Upgrades a budget rig where it stands."},
 	"queue-display": {"name": "Job queue display", "price": 120, "section": "Equipment", "description": "Freestanding display for your current repair."},
 	"lighting": {"name": "Workshop lighting", "price": 150, "section": "Workshop", "description": "Upgrade the room lights for a brighter workday."},
 	"refurbishment": {"name": "Paint and bench refinish", "price": 250, "section": "Workshop", "description": "Fresh walls, a cleaned floor and a refinished worktop."},
@@ -42,6 +44,13 @@ const FAULT_TOOLS := {
 	"paste": ["screwdriver", "spudger", "ipa-wipe", "paste-syringe"],
 	"bearing": ["screwdriver", "ipa-wipe", "fan-oiler"]}
 const GLUE_TOOLS := ["heat-gun", "suction-pen"]
+## A customer's respray: the fan comes off, then the spray gun.
+const RESPRAY_TOOLS := ["screwdriver", "spray-gun"]
+## The test bench is one piece of equipment in two tiers: the budget rig, then the full station,
+## bought as an upgrade that turns the rig into it where it stands. Either tier is the
+## `test-station` piece (`equipment`, `placed`, `KIT_LAYOUT`); only the station reads sensors.
+const BENCH := "test-station"
+const RIG := "test-rig"
 ## Debug kit-out squares, tried in order: left of the starter room, behind it, then behind the
 ## first, closing a compact block. Taken squares fall back to the nearest that fits.
 const KIT_SQUARES := [Rect2(-15.5, -16.5, 26, 26), Rect2(7, -42.5, 26, 26), Rect2(-19, -42.5, 26, 26)]
@@ -99,7 +108,9 @@ func configure(world: Node3D, repair_jobs: Node) -> void:
 		node.show()
 	station.position = Vector3(26, 0, 4)
 	station.hide()
+	build_rig_crates(bench.testing_desk)
 	equipment["test-station"] = station
+	dress_bench()
 	equipment["queue-display"] = bench.queue_monitor
 	bench.queue_monitor.position = Vector3(16, Starter.FLOOR_Y, -14)
 	bench.testing_station.available = false
@@ -128,8 +139,75 @@ func owns(id: String) -> bool:
 	if id == EXPANSION: return expansions >= Starter.MAX_EXPANSIONS
 	return FIXTURES.has(id) or owned.get(id, false)
 
+## The equipment piece a catalog item is: the rig is the test bench's first tier.
+static func piece_of(id: String) -> String:
+	return BENCH if id == RIG else id
+
+## Owns equipment piece `id`; the test bench counts with either tier.
+func has_piece(id: String) -> bool:
+	return owns(id) or (id == BENCH and owns(RIG))
+
+## The test bench's tier: BENCH, RIG, or "" before either is bought.
+func bench_tier() -> String:
+	return BENCH if owns(BENCH) else RIG if owns(RIG) else ""
+
+## A test bench of either tier stands placed in the shop.
+func bench_placed() -> bool:
+	return has_piece(BENCH) and placed.get(BENCH, false)
+
 func item_name(id: String) -> String:
+	if id == BENCH and bench_tier() == RIG: return CATALOG[RIG].name
 	return FIXTURES[id].name if FIXTURES.has(id) else CATALOG[id].name
+
+## Two plywood crates under the testing desk's top, for the budget rig: built once (hidden) under
+## `desk` so they move with it, sized from its tabletop and legs.
+func build_rig_crates(desk: Node3D) -> void:
+	var to_desk := desk.global_transform.affine_inverse()
+	var top := desk.find_child("desk-top", true, false) as MeshInstance3D
+	if top == null: return
+	var table: AABB = (to_desk * top.global_transform) * top.get_aabb()
+	var floor_y := table.position.y
+	for leg in desk.find_children("desk-leg*", "MeshInstance3D", true, false) + desk.find_children("desk-foot*", "MeshInstance3D", true, false):
+		floor_y = minf(floor_y, ((to_desk * leg.global_transform) * leg.get_aabb()).position.y)
+	var crates := Node3D.new()
+	crates.name = "RigCrates"
+	desk.add_child(crates)
+	var plywood := StandardMaterial3D.new()
+	plywood.albedo_color = Color("a27b4d")
+	plywood.roughness = 0.92
+	var batten := StandardMaterial3D.new()
+	batten.albedo_color = Color("6c5032")
+	batten.roughness = 0.9
+	var height := table.position.y - floor_y
+	var size := Vector3(table.size.x * 0.26, height, table.size.z * 0.84)
+	for side in [-1.0, 1.0]:
+		var centre := Vector3(table.get_center().x + side * (table.size.x * 0.5 - size.x * 0.5 - table.size.x * 0.04), floor_y + height * 0.5, table.get_center().z)
+		crate_box(crates, size, centre, plywood)
+		for level in [0.18, 0.5, 0.82]:
+			crate_box(crates, Vector3(size.x * 1.02, height * 0.07, size.z * 1.02), Vector3(centre.x, floor_y + height * level, centre.z), batten)
+	crates.hide()
+
+static func crate_box(parent: Node3D, size: Vector3, at: Vector3, look: Material) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = look
+	node.position = at
+	parent.add_child(node)
+
+## Shows the test bench as its tier: the rig's tabletop stands on crates and its monitor reads no
+## sensors; the station has its legs and the full readout.
+func dress_bench() -> void:
+	dress(equipment[BENCH], bench_tier() != BENCH)
+	bench.test_monitor.show_sensors(bench_tier() == BENCH)
+
+## The rig or station look on a copy of the test bench too (the catalog's product shots).
+static func dress(root: Node3D, rig: bool) -> void:
+	for leg in root.find_children("desk-leg*", "MeshInstance3D", true, false) + root.find_children("desk-foot*", "MeshInstance3D", true, false):
+		leg.visible = not rig
+	var crates := root.find_child("RigCrates", true, false) as Node3D
+	if crates != null: crates.visible = rig
 
 func floor_rects() -> Array[Rect2]:
 	return Starter.floor_rects(expansion_squares)
@@ -139,7 +217,8 @@ func stock_text(id: String) -> String:
 	return "%d/%d BUILT" % [expansions, Starter.MAX_EXPANSIONS] if id == EXPANSION else ""
 
 func is_available(id: String) -> bool:
-	return owns(id) and (not equipment.has(id) or placed.get(id, false))
+	var piece := piece_of(id)
+	return owns(id) and (not equipment.has(piece) or placed.get(piece, false))
 
 func catalog_ids(section: String) -> Array[String]:
 	var ids: Array[String] = []
@@ -169,14 +248,19 @@ func charge(id: String) -> bool:
 ## One-time items. Expansions are bought where they are put down, with `build_expansion`.
 func purchase(id: String) -> bool:
 	if not CATALOG.has(id) or owns(id) or (id == "dev-blower" and not OS.is_debug_build()): return false
+	# The station already does everything the rig would.
+	if id == RIG and owns(BENCH): return false
 	if id == EXPANSION:
 		notice.emit("Plop expansions down in build view (B).")
 		return false
 	if not charge(id): return false
 	var item: Dictionary = CATALOG[id]
+	var upgrade := id == BENCH and owns(RIG)
 	unlock(id)
 	record(id, item.name)
-	notice.emit("Purchased %s. %s" % [item.name, "It waits in storage; place it in build view (B)." if equipment.has(id) else "Ready to use."])
+	var piece := piece_of(id)
+	notice.emit("Purchased %s. %s" % [item.name, ("The budget rig is upgraded where it stands." if placed.get(piece, false) else "The budget rig in storage is upgraded; place it in build view (B).") if upgrade else
+		"It waits in storage; place it in build view (B)." if equipment.has(piece) else "Ready to use."])
 	changed.emit()
 	jobs.changed.emit()
 	return true
@@ -189,6 +273,7 @@ func unlock(id: String) -> void:
 	if id == "refurbishment": Starter.refurbish(bench)
 	if id == "lighting" and bench.day_cycle != null: bench.day_cycle.update()
 	if id == "map-display" and bench.map_display != null: bench.map_display.show()
+	if id in [RIG, BENCH]: dress_bench()
 
 func record(id: String, title: String) -> void:
 	purchases.push_front({"id": id, "name": title, "price": CATALOG[id].price, "paid": 0 if unlimited_funds else CATALOG[id].price})
@@ -279,12 +364,15 @@ func place_near(id: String, anchor: Vector3) -> bool:
 	cancel_placement()
 	return false
 
+## What a job still needs. A tech has already tested their card and tagged its faults, so it
+## needs only the tools for those; a customer's card is diagnosed here, on a placed test bench
+## (rig or station) with the thermal camera. A respray needs the screwdriver and spray gun.
 func missing_for(job: Dictionary) -> Array[String]:
 	var required: Array[String] = []
 	if job.get("exterior_clean", false): required.append("air-blower")
+	elif jobs.is_respray(job): required.assign(RESPRAY_TOOLS)
 	else:
-		required.append("test-station")
-		if not jobs.is_tech(job): required.append("thermal-camera")
+		if not jobs.is_tech(job): required.append_array([BENCH, "thermal-camera"])
 		for fault in job.faults:
 			for id in FAULT_TOOLS.get(fault, []):
 				if id not in required: required.append(id)
@@ -294,11 +382,13 @@ func missing_for(job: Dictionary) -> Array[String]:
 				if id not in required: required.append(id)
 	var missing: Array[String] = []
 	for id in required:
-		if not is_available(id): missing.append(("Place " if owns(id) else "") + CATALOG[id].name)
+		if id == BENCH:
+			if not bench_placed(): missing.append("Place " + item_name(BENCH) if has_piece(BENCH) else "%s (or %s)" % [CATALOG[RIG].name, CATALOG[BENCH].name])
+		elif not is_available(id): missing.append(("Place " if owns(id) else "") + CATALOG[id].name)
 	return missing
 
 func begin_placement(id: String) -> bool:
-	if not owns(id) or not equipment.has(id) or placement_id != "": return false
+	if not has_piece(id) or not equipment.has(id) or placement_id != "": return false
 	if hands_busy() or not bench.settled() or not station_free(id) or (id == "repair-desk" and not desk_clear()): return false
 	placement_id = id
 	original_pose = equipment[id].global_transform
@@ -349,7 +439,7 @@ func follow() -> void:
 
 ## Puts placed equipment (or the piece being placed) back into storage, out of the room.
 func stash(id: String) -> bool:
-	if not equipment.has(id) or not owns(id) or not station_free(id): return false
+	if not equipment.has(id) or not has_piece(id) or not station_free(id): return false
 	if FIXTURES.has(id):
 		notice.emit("The %s stays in the shop; move it instead." % item_name(id).to_lower())
 		return false
@@ -372,7 +462,7 @@ func stash(id: String) -> bool:
 func stored_ids() -> Array[String]:
 	var ids: Array[String] = []
 	for id in equipment:
-		if owns(id) and not placed.get(id, false) and id != placement_id: ids.append(id)
+		if has_piece(id) and not placed.get(id, false) and id != placement_id: ids.append(id)
 	return ids
 
 ## Placed equipment whose footprint covers a floor point, or "".
@@ -511,7 +601,7 @@ func cancel_placement() -> void:
 func save_state() -> Dictionary:
 	var layout := {}
 	for id in equipment:
-		if not owns(id): continue
+		if not has_piece(id): continue
 		layout[id] = {"placed": placed.get(id, false), "transform": original_pose if id == placement_id else equipment[id].global_transform}
 	return {"owned": owned.keys(), "unlimited_funds": unlimited_funds, "purchases": purchases.duplicate(true),
 		"expansions": expansion_squares.duplicate(), "equipment": layout}
@@ -548,7 +638,7 @@ func load_state(data: Dictionary) -> void:
 func load_layout(layout: Dictionary) -> void:
 	var unplaced: Array[String] = []
 	for id in equipment:
-		if not owns(id): continue
+		if not has_piece(id): continue
 		var entry: Dictionary = layout.get(id, {})
 		if not entry.get("transform") is Transform3D:
 			if not placed.get(id, false): unplaced.append(id)

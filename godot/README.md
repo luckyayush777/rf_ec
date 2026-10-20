@@ -6,14 +6,14 @@ Developed and checked with **Godot 4.7.2**, using **GDScript and the Compatibili
 
 ## Implemented
 
-- **Repair jobs**: play opens on an empty bench. Take a job on the shop computer's internal portal; someone from the customer's household walks the card up the garden path to the delivery hatch under the window (a different person every time), while a tech's card comes by courier through the trade slot beside the hatch a few seconds later. When you return a customer's card, the same person comes back for it. Carry it to the repair desk, open it, diagnose and fix the card, then return it from the portal to get paid. Every return gets a quality report; techs rate it (working, on time, late costs double) and good repairs build a shared tech reputation that brings a new tech shop into your network every five. See [Repair jobs](#repair-jobs) and [Tech reputation](#tech-reputation).
+- **Repair jobs**: play opens on an empty bench. Take a job on the shop computer's internal portal; someone from the customer's household walks the card up the garden path to the delivery hatch under the window (a different person every time), while a tech's card comes by courier through the trade slot beside the hatch a few seconds later. When you return a customer's card, the same person comes back for it. Carry it to the repair desk, open it, diagnose and fix the card, then return it from the portal to get paid. Every return gets a quality report; techs rate it (working, on time, late costs double) and good repairs build a shared tech reputation that brings a new tech shop into your network every five. Some customers want a mod instead: their fan shroud resprayed in the colour and finish they ask for, with a spray gun you load by clicking its cup (red, green, blue, white, black) and knob (matte or gloss). A tech's card needs only the tools for its tagged faults; a customer's needs a test bench, from the $150 budget rig up to the $400 testing station. See [Repair jobs](#repair-jobs), [Resprays](#resprays) and [Tech reputation](#tech-reputation).
 - **The neighbourhood and the megacorp**: customers are households on a map. Each starts red with a broken card and turns yellow or green by how satisfied the repair left it (price against their quote, and how many days it took). Enough happy households open the next zone and its customers. Locked zones are turf of the megacorp CSI, which starts gluing its cards' screws shut; soften the glue with the heat gun and suck it off with the suction pen. N shows the map; a wall screen for it is sold in the shop. See [The neighbourhood and the megacorp](#the-neighbourhood-and-the-megacorp).
 - **The view outside and the time of day**: the shop sits at the top of a flower meadow in a cozy alpine valley. A three-bay window in the right wall looks past soft pines and a wooden fence, down to a lake and a village on the far shore, over pine-forested hills to snow-capped mountains and a hazy skyline. The sky follows the shop clock: morning, a western sunset straight out of the window, then a night of stars, moon and lit village windows. Afternoon sun throws a window-shaped patch into the room; at night the room dims and the workshop lamps turn warmer. Leaving through the front door ends the day. See [Day and night](#day-and-night).
 - Rounded, stylized 710 / 2GB DDR3 GPU with rounded fins and larger capacitors/screw heads, retaining its original component hierarchy and 12 separate worn-pad residue meshes. Delivered cards use one of three consistent brand palettes: **Lotac** (teal, cream and orange), **Vsus** (navy and mint), or **CSI** (charcoal, plum and red). Each brand has matching printed retail packaging; components, specifications and repair behaviour are shared.
 - Imported workshop interior with a brick back wall, painted side wall, tiled floor, a delivery window in the right wall, background instrument bench, oscilloscope, labelled parts bins, soldering station, stool and trolley. The runtime is enclosed for first-person play; the editor keeps a cutaway overview. The props are scenery. See [room authoring](../models/shop-interior.md).
 - Native, editable repair-desk scene with mat, holder jaws, tray, canvas tool roll, simplified lamp/spare-parts props, and floor.
 - Imported second testing desk, aligned beside the repair desk using tabletop bounds.
-- Native LCD test monitor with a physical power button, status LED and a visible signal cable to the testing board. The assembled GPU seats in the board and returns to its repair holder; the monitor runs a deterministic pseudo-3D racing demo whose simulated rate follows the card's core clock. The clock holds 1905 MHz below 70 degrees C and drops in 15 MHz bins to 600 MHz at the 105 degrees C limit (60 FPS at full clock, down to 8 FPS fully throttled); a throttling card also stutters with uneven frame pacing and hitches. Hot VRAM does not slow the feed; it shows memory errors as sparkling pixels, garbage blocks and torn rows. The monitor lists the lap time, core **MHZ** and **GPU °C**. The game plays through the monitor speakers: an engine whose pitch follows the car's speed, road roar, tyre squeal in tight bends and a whoosh when passing. Its sound breaks up with the card: at low frame rates the engine pitch moves in steps, a hitched frame loops the last fraction of a second into a stuttering buzz, and hot VRAM adds crackles. Attachment and power-on sounds are included.
+- Native LCD test monitor with a physical power button, status LED and a visible signal cable to the testing board. The assembled GPU seats in the board and returns to its repair holder; the monitor runs a deterministic pseudo-3D racing demo whose simulated rate follows the card's core clock. The clock holds 1905 MHz below 70 degrees C and drops in 15 MHz bins to 600 MHz at the 105 degrees C limit (60 FPS at full clock, down to 8 FPS fully throttled); a throttling card also stutters with uneven frame pacing and hitches. Hot VRAM does not slow the feed; it shows memory errors as sparkling pixels, garbage blocks and torn rows. The testing station's monitor lists the lap time, core **MHZ** and **GPU °C**; the budget test rig's shows only the picture and frame rate. The game plays through the monitor speakers: an engine whose pitch follows the car's speed, road roar, tyre squeal in tight bends and a whoosh when passing. Its sound breaks up with the card: at low frame rates the engine pitch moves in steps, a hitched frame loops the last fraction of a second into a stuttering buzz, and hot VRAM adds crackles. Attachment and power-on sounds are included.
 - The test-board GPU fan spins with its hub label while the housing stays fixed. Dustier cards run faster and blend in `loud_gpu.wav`; clean cards settle to `ambient_gpu.wav`. Speed and sound ease toward the current cleanliness, including live debug cleaning. Removing the card stops the loops and spins the rotor down to its authored pose. Monitor power controls only the display; the seated card keeps running. These are simulated cooling responses, not measured RPM or temperature.
 - First-person-only play: WASD walking, captured mouse-look, capsule collision against the room/desks, a centred interaction prompt and distance-limited picking. Tab/Escape releases the mouse; focus loss pauses active holds. Orbit poses remain only for existing automated service fixtures.
 - Handheld thermal camera on the repair desk. Buy it for **$350** from the PC shop; it appears on its stand at the right rear of the bench. It has a live low-resolution display and RMB viewfinder. Both display the aimed surface temperature in degrees C, its name, and a spot crosshair. The fixed 20-100 degrees C palette shows visible surface heat at 9 Hz, with a spot readout and an approximation warning for reflective metal. Separate memory/core/cooler temperatures warm under test-board power and cool gradually when disconnected. Internal fan/heatsink dust is the main fault. Existing front/rear memory packages have native U1-U10 / VRAM markings.
@@ -38,9 +38,9 @@ Developed and checked with **Godot 4.7.2**, using **GDScript and the Compatibili
 - Low-density dust remains visible until its mask is fully erased. In debug builds, the bottom **highlight dust** button toggles a magenta view of remaining dust through parts. If dust remains 30 seconds after equipping the Dev blower, this view turns on automatically. Rotate, flip or remove parts to expose dust before cleaning it.
 - Pointer release, Escape and window focus loss pause active screw turns. Tool/cable/inspection changes are blocked during active service animations.
 - Screwdriver, blowers and cleaning jingles share a sound toggle; see [asset credits](ASSET_CREDITS.md).
-- **Repair status overlay** (debug builds, developer aid): expand **Escape → Dust & diagnostics** and switch on **Repair status overlay**; the choice is remembered. It lists the Job (including the rolled faults the customer only hints at), then Dust, Thermal paste, Fan bearing, Assembly and the live Test run readout, each red (broken or untouched), yellow (in progress) or green (done), with hidden truth such as paste contact percentage. It stays visible during play and above focus views.
+- **Repair status overlay** (debug builds, developer aid): expand **Escape → Dust & diagnostics** and switch on **Repair status overlay**; the choice is remembered. It lists the Job (including the rolled faults the customer only hints at, or the colour of a respray), then Dust, Thermal paste, Fan bearing, Respray (on a respray card), Assembly and the live Test run readout, each red (broken or untouched), yellow (in progress) or green (done), with hidden truth such as paste contact percentage. It stays visible during play and above focus views.
 - **Repair speeds (debug)**: expand **Escape → Repair speeds** and adjust **Dust clearing**, **IPA wiping**, **Paste scraping** or **Glue suction**, and **Glue stays soft** (how many seconds heated megacorp glue stays soft, 10-180 s, default 60). Each multiplier ranges from 0.1x to 20x; 1x is the original speed and higher values remove material faster. Changes apply immediately and persist in `user://bench_repair_speeds.cfg`. **Reset repair speeds to 1x** restores the baseline (and 60 s for the glue). Dust affects both blowers; IPA affects paste residue and fan-shaft gunk. Brush sizes, scrape-before-wipe rules and paste application stay the same. Release builds always use the original rates. Automated fixtures start at 1x regardless of saved play tuning.
-- **Sound mix**: expand **Escape → Sound** for a Master slider and one slider per sound (fan quiet/loud loops, bearing grind, air blower motor, Dev blower air, screwdriver, clean jingle, GPU seating, part reattached (work done), fan cable plug, monitor button, racing game, sticker peel, spudger scrape, IPA wipe, paste squeeze, bearing oil drop, heat gun, suction pen, payment ka-ching, tip motif, unboxing, card set down, delivery hatch shutter, equipment placed, shop PC keys and mouse), from silent to 200%. Changes apply live. Run from the editor, they save into `default_bus_layout.tres`, so they can be committed and are also editable in the editor's bottom **Audio** tab; exported builds save them to user settings.
+- **Sound mix**: expand **Escape → Sound** for a Master slider and one slider per sound (fan quiet/loud loops, bearing grind, air blower motor, Dev blower air, screwdriver, clean jingle, GPU seating, part reattached (work done), fan cable plug, monitor button, racing game, sticker peel, spudger scrape, IPA wipe, paste squeeze, bearing oil drop, heat gun, suction pen, spray paint hiss, payment ka-ching, tip motif, unboxing, card set down, delivery hatch shutter, equipment placed, shop PC keys and mouse), from silent to 200%. Changes apply live. Run from the editor, they save into `default_bus_layout.tres`, so they can be committed and are also editable in the editor's bottom **Audio** tab; exported builds save them to user settings.
 - Service-rule evaluator, exercised against 1,024 checked-in expected decisions and used by the live cable/screw controller.
 
 ## Controls
@@ -74,6 +74,7 @@ Developed and checked with **Godot 4.7.2**, using **GDScript and the Compatibili
 | Thermal camera | After buying it from F4 Shop: E on the orange camera on the repair desk; hold RMB for its larger viewfinder |
 | Neighbourhood map | N toggles the map over the view (walking carries on underneath). The bought wall screen beside the window shows the same map. |
 | Remove megacorp glue | After buying them: E on the heat gun on its stand at the right of the bench (or take the suction pen from the tool roll's last pocket), then click the GPU for focus. Heat gun: hold LMB and every glue blob facing you warms until it glows soft (flip the part for the other side). Suction pen: hold LMB on soft glue to suck it off. Q returns the gun to its stand and the pen to the roll. See [Megacorp warranty glue](#megacorp-warranty-glue). |
+| Respray a fan shroud | Load the spray gun on its stand at the front right of the bench: click its paint cup for the next colour, its back knob for matte / gloss. Take the fan off the card (unplug its cable, unscrew its four screws, lift it). E on the gun's body, click the detached fan for focus, then hold LMB and sweep the spray over the shroud; RMB drag to reach the sides. In focus the **Colour** and **Finish** buttons reload the gun in hand. Q returns the gun to its stand. See [Resprays](#resprays). |
 | Repaste | With the heatsink removed, equip spudger / IPA wipe / paste syringe and click the GPU or detached heatsink. Hold LMB on the framed die or base to scrape, wipe or squeeze. See [Repasting](#repasting). |
 | Oil the fan bearing | In focus on the detached fan: click the hub sticker, then the hub to pull the rotor. Hold LMB along the shaft with the IPA wipe, then on the bearing with the fan oiler. Click the rotor to refit it. See [Fan bearing](#fan-bearing). |
 | Place / retrieve a tool | E on clear repair tabletop / E on placed tool |
@@ -100,7 +101,7 @@ the game and changing the code.
 - **Escape → Saves** shows both slots, **New game**, and the **scenarios**: set moments to jump
   straight into for playtesting (a tight budget, a dried-paste card on the bench, a
   three-fault card in a kitted-out shop, a glued CSI card, one return from Old Town, one
-  good repair from a new tech, closing time).
+  good repair from a new tech, closing time, a respray on the bench).
 
 Loading restarts the scene and applies the file to a fresh shop, so anything a file leaves
 out keeps a new game's value. A save keeps the shop exactly: money, clock, labour rate, the
@@ -108,8 +109,9 @@ board, the bench card, the ledger, households, tech reputation, purchases, expan
 where every piece of equipment stands, your position and the job RNG (a seeded board carries
 on where it was). The card on the bench keeps its **coarse** repair state: which parts are
 off and where they lie, screws in the tray, the cable, which parts are dust-free, the paste
-cell by cell, the bearing's shaft and oil, and the glue still on. Dust patterns,
-half-finished strokes, softened glue and an opened fan reset to the start of that step;
+cell by cell, the bearing's shaft and oil, the glue still on, and whether a respray is
+done. Dust patterns, half-finished strokes, softened glue, a half-sprayed shroud and an
+opened fan reset to the start of that step;
 tools go back in the roll, and a held or tested card goes back in its holder. A boxed card
 waits in its box on the desk.
 
@@ -117,7 +119,9 @@ Scenarios are partial saves in `scenarios/*.cfg` (Godot's ConfigFile text): only
 from a new game, plus shortcuts a real save never writes: `[shop] kit_out=true` (the debug
 kit-out), `owned=[...]` (equipment without a saved spot is set beside the repair desk) and a
 `[jobs] card={"faults": [...], "source": "tech"|"customer", "brand": "CSI", "glued": "fan"|"all",
-"stage": "boxed"|"bench"}` recipe. A household needs only `stars` for its colour. To make a
+"stage": "boxed"|"bench"}` recipe (a respray is `{"mod": "repaint", "paint": "blue", "finish": "matte",
+"source": "customer", "stage": ...}`, with a colour from `COLOURS` and a finish from `FINISHES`
+in `scripts/gpu_paint.gd`). A household needs only `stars` for its colour. To make a
 new one, copy a scenario, or press F5 at the moment you want and copy the quicksave from the
 user folder into `scenarios/`, trimming what does not matter. `--suite save` loads every
 scenario, so a code change that breaks one fails the checks.
@@ -135,7 +139,7 @@ Play opens in a small, worn workshop with an empty bench and an air blower. **Un
    portal has four pages (F1-F4): **Job board** (open requests), **My bench** (the
    accepted card, its status, the customer's running bill and the return button) and
    **Ledger** (balance, customer rating and returned jobs), and **Shop** (tools, equipment and room upgrades). The header shows the shop
-   clock. **Accept** puts the request on your bench. Locked requests list the equipment you need; buy tools and place a test station to unlock them. Requests come from two kinds of client
+   clock. **Accept** puts the request on your bench. Locked requests list the equipment you need: a tech's card needs only the tools for its tagged faults, while a customer's card also needs a placed test bench (the budget rig or the testing station) and the thermal camera. Requests come from two kinds of client
    (see [Clients, bills and satisfaction](#clients-bills-and-satisfaction)):
    - **Techs** have already diagnosed the card. They describe the symptoms, pay a posted
      price, and tag the box with the faults they found. They want it right and fast; good
@@ -143,6 +147,7 @@ Play opens in a small, worn workshop with an empty bench and an air blower. **Un
    - **Customers** are households on the [neighbourhood map](#the-neighbourhood-and-the-megacorp)
      and only leave a note such as "fix it". You diagnose the card and bill them; the board
      shows their quote and when they want it back, and their satisfaction colours their home.
+     Some customers want a [respray](#resprays) instead of a repair.
 2. **Fetch and unbox it.** A customer brings their own card: one of the household, rolled
    fresh for every job (woman or man, a name to match, one of nine hairdos, any hair colour
    from black to the odd bold dye, maybe a beard, their own clothes), comes in through the
@@ -205,16 +210,16 @@ Which faults is uniform. Adding a fault type keeps the same *r*, so many-fault c
 get rarer still (with four types: 62.1 / 24.5 / 9.6 / 3.8%). Every card has at least
 one fault, and everything not rolled starts healthy: clean, freshly pasted, oiled.
 A tech pays $40 for dust, $60 for paste and $45 for the bearing they diagnosed.
-An exterior-fan-cleaning referral always remains available for $25 and needs only the air blower; its internal surfaces start clean. The initial board also shows locked repaste and customer bearing work. The board holds three requests, plus one more for each further zone of the neighbourhood the shop has opened. Progress, purchases and equipment positions are kept in saved games (F5, and each morning's autosave; see [Saves and scenarios](#saves-and-scenarios)). More bench slots are pending.
+An exterior-fan-cleaning referral always remains available for $25 and needs only the air blower; its internal surfaces start clean. The opening board also shows a tech's repaste card (its tools alone unlock it) and a customer's respray. The board holds three requests, plus one more for each further zone of the neighbourhood the shop has opened. Progress, purchases and equipment positions are kept in saved games (F5, and each morning's autosave; see [Saves and scenarios](#saves-and-scenarios)). More bench slots are pending.
 
 ### Buying and arranging equipment
 
 Use the PC and press **F4** for **Bench Supply**, or click its Shop tab. Scroll the page; Tools, Equipment and Workshop select departments. **Unlimited funds** starts on. Switch it off to have purchases subtract from your wallet. Prices are provisional; purchases are kept in saved games.
 
-- Tools: air blower $35 (already owned), screwdriver $30, spudger $12, IPA kit $18, paste syringe $25, fan oiler $20, loupe $45, thermal camera $350, heat gun $40, suction pen $30, and Dev blower $500 in development builds. Hand tools fill their roll pockets; the thermal camera and heat gun arrive on their own bench stands. Consumable refills are included for now.
+- Tools: air blower $35 (already owned), screwdriver $30, spudger $12, IPA kit $18, paste syringe $25, fan oiler $20, loupe $45, thermal camera $350, heat gun $40, suction pen $30, spray gun $15, and Dev blower $500 in development builds. Hand tools fill their roll pockets; the thermal camera, heat gun and spray gun arrive on their own bench stands. Consumable refills (and every paint) are included for now.
 Every item has a card with a product shot; hover a card to turn the item on its turntable.
 
-- Equipment: testing station $400 (table, board and monitor together) and queue display $120. Bought equipment waits in storage. **PLACE** (or **MOVE** once placed) opens build view holding it.
+- Equipment: budget test rig $150 (the test board on an old tabletop over two plywood crates; its monitor shows the picture and frame rate but no temperature or clock), testing station $400 (compact table, board and a monitor with the sensor readout), and queue display $120. The two test benches are one piece: buying the station over the rig **UPGRADES** it where it stands (legs instead of crates, the full readout), and the rig's card then shows **UPGRADED**. Bought equipment waits in storage. **PLACE** (or **MOVE** once placed) opens build view holding it.
 - Workshop: lighting $150 and paint/bench refinishing $250 improve the starter room. The neighbourhood map screen ($90) goes up on the window wall beside the window, between it and the front corner. **Shop expansion** ($600 each, three squares) is bought in build view: **BUILD** opens it ready to plop one down.
 
 ### Build view
@@ -225,11 +230,12 @@ Press **B** with empty hands (or use BUILD / PLACE / MOVE on the website) to loo
 - **Equipment:** click a placed piece (or **MOVE** in the panel) to pick it up. The repair desk and shop computer move the same way but stay in the shop (no stash); clear the desk first (card refitted, tools put away, test station empty) and everything on it rides along. Each workstation keeps standing room clear in front of it. Move the mouse to a clear spot, **R** rotates and click places it on a green footprint. **X** (or **STASH**) puts it back in storage; stored pieces are listed with **PLACE**. The door, hatch, other furniture, you and the station's working aisle must remain clear. Empty the test station before moving it.
 - **WASD** / middle drag pans, the wheel zooms, **Esc**, **Q** or right-click steps back, and **B** returns to first person.
 
-Start with the **$25 exterior fan clean**; it needs only the blower and always replenishes. Full repairs need their listed service tools and a placed test station. Customer diagnosis also needs the thermal camera, and a megacorp card glued shut needs the heat gun and suction pen. Buying a station without placing it does not unlock its jobs.
+Start with the **$25 exterior fan clean**; it needs only the blower and always replenishes. A tech has already tested their card and tagged its faults, so it needs only the tools for those: the screwdriver for an internal dust clean ($40), the IPA kit and oiler for a dry bearing ($45), the spudger, IPA kit and syringe for dried paste ($60). A respray needs the screwdriver and spray gun. Customers' cards are diagnosed here, on a placed test bench (rig or station) with the thermal camera. A megacorp card glued shut also needs the heat gun and suction pen. Buying a bench without placing it does not unlock its jobs.
 
 ### Clients, bills and satisfaction
 
-Half of all requests come from techs (`TECH_SHARE`). The opening board always starts with one,
+Half of all repair requests come from techs (`TECH_SHARE`); in a new game one in five
+requests (`MOD_SHARE`) is a customer's [respray](#resprays) instead. The opening board always starts with one,
 so the first card arrives tagged with its faults, which acts as a soft tutorial. Techs rate
 the repair, not the bill (see [Tech reputation](#tech-reputation)). A customer request comes
 from a red household in the shop's zone that has no card on the board or bench yet; when none
@@ -240,6 +246,38 @@ now there are two: the card works, and it went back on time (by the end of the d
 accepted it). A repair is **good** when every check passes. The report is the foundation for
 later checks (paste, thermals, damage), which will feed into it without changing how clients
 read it.
+
+### Resprays
+
+Not every customer has a broken card. Some want it modded: their fan shroud resprayed in the
+paint they name in the note, a colour (red, green, blue, white or black) and a finish (gloss
+or matte), such as "matte blue". The board marks it **MOD / RESPRAY** with a **$40 quote**,
+about what a tech pays for a dust job, and it needs only the screwdriver and the **spray gun**
+($15), so it is early work that sends you into the card. Nothing is broken and nothing is
+glued: the card arrives clean, freshly pasted and oiled.
+
+1. **Load the gun.** It stands on its cradle at the front right of the bench. Click its paint
+   cup once for the next colour (red, green, blue, white, black, then red again); the cup shows
+   the paint and its label names it. Click the knob at the back to switch matte and gloss. With
+   the gun in hand, the focus view's **Colour** and **Finish** buttons do the same.
+2. Unbox the card, unplug the fan cable, take out the four fan screws and lift the fan
+   assembly onto the mat. The gun refuses to spray a fan still on the card: the overspray
+   would coat the board.
+3. Take the gun (E on its body) and click the detached fan for focus. The status line shows
+   what the gun holds and what they asked for. Hold LMB and sweep: paint lands where you aim
+   and wraps a little onto the faces turned toward the gun, with a coloured mist and a hiss.
+   A thin coat shows as speckled droplets over the old plastic; keep going and they merge into
+   smooth paint, shiny for gloss, flat for matte. RMB drag turns the fan to reach the sides and
+   the inner ring. The underside is never seen, so it is neither painted nor counted.
+4. At 96% the last thin patches fill in, the jingle plays and the bar reads 100%. Refit the
+   fan, screw it down, plug the cable back in and return the card.
+
+Sprayed the wrong paint? A coat still wet cannot be switched: load the gun with that paint
+again and finish it. A finished coat in the wrong paint can be sprayed over with the right one;
+it shows through until the new coat closes up. The bill is labour at your rate plus the paint
+used (including any wasted coat), with no diagnosis fee, so a quick respray comes in under the
+quote. A card returned half-painted or in the wrong paint is not paid, and the customer says
+it isn't the paint they asked for. The household remembers the respray when it next calls.
 
 ### Tech reputation
 
@@ -551,12 +589,13 @@ For request-to-owner navigation, see [the task router](../AGENTS.md#task-router)
 | `scripts/gpu_paste.gd`, `shaders/paste_layer.gdshader` | Per-stroke contact report (sound, blade load, pad soil, crumbs and clumps); die and heatsink-base paste layers (uneven glaze/crust/gum stack, film and fresh paste per cell, with height relief), layered scrape with glaze chipping and gum smearing, wipe/squeeze brushes, pressure spread on seating, lift imprint, contact quality and debug dry/fresh. |
 | `scripts/thermal_camera.gd`, `shaders/thermal_surface.gdshader`, `scenes/thermal_camera.tscn` | Pickup instrument, separate depth-tested thermal world, display, spot readout and fixed palette. |
 | `scripts/gpu_inspection.gd` | Whole-GPU inspection state and exact home-transform restoration. |
-| `scripts/repair_status.gd` | Debug-only repair status rows (job and rolled faults, dust, paste, bearing, assembly, test run) for the Escape-menu overlay. |
-| `scripts/repair_jobs.gd` | Job offers from techs and customers (households), fault-count odds and rolling, megacorp glue rolls, the one-card queue, delivery with box paperwork (through the hatch in play) and unboxing, per-job fault setup, shop clock and next-day rollover, bill of materials recording, customer bills at the labour rate, quotes and satisfaction (price + time, same-day tips), return checks, quality reports, tech ratings and reputation, payment, zone unlocks and techs joining. |
+| `scripts/repair_status.gd` | Debug-only repair status rows (job and rolled faults or respray colour, dust, paste, bearing, respray, assembly, test run) for the Escape-menu overlay. |
+| `scripts/repair_jobs.gd` | Job offers from techs and customers (households), customers' respray requests, fault-count odds and rolling, megacorp glue rolls, the one-card queue, delivery with box paperwork (through the hatch in play) and unboxing, per-job fault setup, shop clock and next-day rollover, bill of materials recording, customer bills at the labour rate, quotes and satisfaction (price + time, same-day tips), return checks, quality reports, tech ratings and reputation, payment, zone unlocks and techs joining. |
 | `scripts/repair_quality.gd` | The quality report every returned card gets: pass/fail checks (working, on time) and whether it was a good repair. New quality checks go here. |
 | `scripts/tech_reputation.gd` | The tech network and the shared tech reputation pool: tech ratings (late costs double), good repairs earning points, and a new tech every five. |
 | `scripts/neighbourhood.gd` | Households, zones and their unlock thresholds, green/yellow/red from satisfaction, picking the next customer, and the megacorp's glue odds. |
 | `scripts/neighbourhood_map.gd`, `scripts/map_display.gd` | The turf map shared by the N overlay and the wall screen (generated low-poly terrain, territory tints and borders, the influence circle in the contested zone; tint opacities shared through `our_alpha`/`war_alpha`); the bought wall screen beside the window. |
+| `scripts/gpu_paint.gd`, `shaders/paint_layer.gdshader`, `scenes/spray_gun.tscn` | Customer resprays of the fan shroud: the spray gun's loaded colour and finish (clicked on its cup and knob), the requested paint versus the coat on the shroud, per-mesh coat masks on the dust masks' mapping, the spray jet and mist, the speckle-to-paint shader with gloss or matte roughness, the hiss, and the spray gun scene on its desk stand (model: `models/spray-gun.blend`, see [spray gun authoring](../models/spray-gun.md)). |
 | `scripts/gpu_glue.gd`, `scenes/heat_gun.tscn`, `scenes/suction_pen.tscn` | Megacorp warranty glue over the screws (heat, cool-down, suction, screw guard, recorded loops) and the two native tool scenes (the heat gun on its desk stand, the suction pen in the tool roll). |
 | `scripts/save_game.gd`, `scenarios/` | Saved games and scenarios: quicksave/autosave slots, versioned ConfigFile sections written and read by each owner, loading by scene reload, the object guard and the scenario list. |
 | `scripts/bill_of_materials.gd` | Per-job bill of materials: catalogue (consumables now, spare parts later), quantities and costs in cents. |
@@ -644,6 +683,7 @@ $godotExe = 'C:\Users\user\Desktop\ayush.dev\godot\Godot_v4.7.2-stable_win64_con
 & $godotExe --headless --path godot --script res://tests/outside_flow.gd
 & $godotExe --headless --path godot --script res://tests/neighbourhood_flow.gd
 & $godotExe --headless --path godot --script res://tests/save_flow.gd
+& $godotExe --headless --path godot --script res://tests/respray_flow.gd
 
 # Run the game, or open the editor.
 & $godotExe --path godot

@@ -8,7 +8,8 @@ extends RefCounted
 const CATALOG := {
 	"thermal-paste": {"name": "Thermal paste", "kind": "consumable", "unit": "g", "cents": 150},
 	"ipa-pad": {"name": "IPA wipe pad", "kind": "consumable", "unit": "pad", "cents": 15},
-	"bearing-oil": {"name": "Bearing oil", "kind": "consumable", "unit": "drop", "cents": 5}}
+	"bearing-oil": {"name": "Bearing oil", "kind": "consumable", "unit": "drop", "cents": 5},
+	"spray-paint": {"name": "Spray paint", "kind": "consumable", "unit": "ml", "cents": 2}}
 
 ## item id -> quantity used, in catalog units.
 var used: Dictionary = {}

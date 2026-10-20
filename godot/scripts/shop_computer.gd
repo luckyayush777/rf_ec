@@ -13,6 +13,7 @@ const AudioMix = preload("res://scripts/audio_mix.gd")
 const Materials = preload("res://scripts/bill_of_materials.gd")
 const Previews = preload("res://scripts/shop_previews.gd")
 const Quality = preload("res://scripts/repair_quality.gd")
+const Paint = preload("res://scripts/gpu_paint.gd")
 ## Supply catalog: three product cards per row, each with its turntable shot.
 const CARD_WIDTH := 232
 const SHOT_SIZE := Vector2(214, 125)
@@ -426,6 +427,7 @@ func build_board() -> void:
 		var regular: String = "" if tech else jobs.regular_text(offer)
 		if regular != "": details.add_child(wrapped("REGULAR: " + regular.to_upper(), 13, 470, BRIGHT))
 		if offer.get("exterior_clean", false): details.add_child(text("STARTER CLEANING / BLOWER ONLY", 13, BRIGHT))
+		if jobs.is_respray(offer): details.add_child(text("MOD / RESPRAY THE FAN SHROUD %s" % Paint.paint_label(offer.paint, offer.get("finish", "gloss")).to_upper(), 13, BRIGHT))
 		if not offer.get("glued", []).is_empty(): details.add_child(text(GLUE_WARNING, 13, BRIGHT))
 		if not missing.is_empty(): details.add_child(wrapped("NEEDS: " + ", ".join(missing).to_upper(), 13, 470, BRIGHT))
 		if tech:
@@ -484,7 +486,8 @@ func build_bench() -> void:
 	var width := 700 if tech else 360
 	info.add_child(text("#%d  %s" % [job.id, ("TECH " if tech else "") + job.customer.to_upper()], 14, DIM))
 	info.add_child(wrapped("IN THE BOX - FETCH IT FROM THE HATCH, OPEN IT ON THE REPAIR DESK" if job.state == "boxed" else
-		"ON THE BENCH - " + ("REPAIR THE TAGGED FAULTS" if tech else "DIAGNOSE AND REPAIR"), 16, width, BRIGHT))
+		"ON THE BENCH - " + ("REPAIR THE TAGGED FAULTS" if tech else
+		"TAKE THE FAN OFF AND SPRAY THE SHROUD %s" % Paint.paint_label(job.paint, job.get("finish", "gloss")).to_upper() if jobs.is_respray(job) else "DIAGNOSE AND REPAIR"), 16, width, BRIGHT))
 	if tech:
 		info.add_child(wrapped("TECH FOUND: " + ", ".join(jobs.fault_labels(job.faults)).to_upper(), 15, width))
 		info.add_child(wrapped("SYMPTOMS: \"%s\"" % job.complaint, 15, width))
@@ -634,8 +637,12 @@ func product_card(store: Node, id: String) -> PanelContainer:
 	title.custom_minimum_size.x = SHOT_SIZE.x
 	inner.add_child(title)
 	var owned: bool = store.owns(id)
+	var piece: String = store.piece_of(id)
+	# The bought station has replaced the budget rig.
+	var upgraded: bool = id == store.RIG and store.owns(store.BENCH)
 	var status: String = store.stock_text(id)
-	if store.equipment.has(id) and owned: status = "IN THE SHOP" if store.is_available(id) else "IN STORAGE"
+	if upgraded: status = "UPGRADED"
+	elif store.equipment.has(piece) and owned: status = "IN THE SHOP" if store.is_available(id) else "IN STORAGE"
 	elif owned and status == "": status = "OWNED"
 	inner.add_child(text("$%d%s" % [item.price, "  /  " + status if status != "" else ""], 14, PHOSPHOR, true))
 	var blurb := wrapped(item.description, 12, SHOT_SIZE.x, DIM)
@@ -648,15 +655,19 @@ func product_card(store: Node, id: String) -> PanelContainer:
 		button.name = ("Owned_" if owned else "Build_") + id
 		button.disabled = owned or not store.can_afford(id)
 		button.pressed.connect(func(): open_build_view("expansion"))
+	elif upgraded:
+		button = term_button("UPGRADED", 15)
+		button.name = "Owned_" + id
+		button.disabled = true
 	elif not owned:
-		button = term_button("BUY", 15)
+		button = term_button("UPGRADE" if id == store.BENCH and store.owns(store.RIG) else "BUY", 15)
 		button.name = "Buy_" + id
 		button.disabled = not store.can_afford(id)
 		button.pressed.connect(func(): store.purchase(id))
-	elif store.equipment.has(id):
+	elif store.equipment.has(piece):
 		button = term_button("MOVE" if store.is_available(id) else "PLACE", 15)
 		button.name = "Place_" + id
-		button.pressed.connect(func(): open_build_view("", id))
+		button.pressed.connect(func(): open_build_view("", piece))
 	else:
 		button = term_button("OWNED", 15)
 		button.name = "Owned_" + id

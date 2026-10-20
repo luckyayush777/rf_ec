@@ -10,13 +10,21 @@ const SURFACE_TOOLS := PASTE_TOOLS + ["fan-oiler"]
 const VIEW_TOOLS := ["loupe"]
 ## Megacorp glue removal in focus (gpu_glue.gd): the heat gun softens it, the suction pen sucks it off.
 const GLUE_TOOLS := ["heat-gun", "suction-pen"]
+## A customer's respray in focus (gpu_paint.gd).
+const PAINT_TOOLS := ["spray-gun"]
 const TOOLS := ["screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe",
-	"heat-gun", "suction-pen"]
-## Tools that live on their own bench stand instead of a roll pocket. The heat gun's cradle is
-## built here under the repair desk (so it moves with it) at a desk-local spot.
-const STANDS := {"thermal-camera": "ThermalCameraStand", "heat-gun": "HeatGunStand"}
-const STAND_SCENES := {"heat-gun": "res://scenes/heat_gun.tscn"}
-const STAND_LABELS := {"heat-gun": "HEAT GUN"}
+	"heat-gun", "suction-pen", "spray-gun"]
+## Tools that live on their own bench stand instead of a roll pocket. The heat gun's and spray
+## gun's cradles are built here under the repair desk (so they move with it) at desk-local spots.
+const STANDS := {"thermal-camera": "ThermalCameraStand", "heat-gun": "HeatGunStand", "spray-gun": "SprayGunStand"}
+const STAND_SCENES := {"heat-gun": "res://scenes/heat_gun.tscn", "spray-gun": "res://scenes/spray_gun.tscn"}
+const STAND_LABELS := {"heat-gun": "HEAT GUN", "spray-gun": "SPRAY GUN"}
+## Each stand tool's node name and where it rests on its cradle: the heat gun on its foot; null
+## stands the tool on its lowest point (the spray gun's hose barb) on the plinth.
+const STAND_NODES := {"heat-gun": ["HeatGun", Vector3(0, 0.42, 0)], "spray-gun": ["SprayGun", null]}
+const PLINTH_TOP := 0.08
+## The spray gun's tall cup would fill the view at the other tools' size.
+const HELD_SCALE := {"spray-gun": 0.85}
 const STAND_TOOL_SCALE := 0.45
 ## The shop air blower is the regular cleaning tool; the debug-only Dev blower clears a wide spot.
 const BLOWERS := ["air-blower", "dev-blower"]
@@ -33,10 +41,11 @@ const EQUIP_NOTICES := {
 	"fan-oiler": "Fan oiler equipped. Click the detached fan, pull its rotor, then hold on the bearing for a drop.",
 	"loupe": "Loupe equipped. Click the GPU to look over its gold fingers; click to magnify, wheel to zoom.",
 	"heat-gun": "Heat gun equipped. Click the GPU, then hold LMB to heat every glue blob facing you until they turn soft and glossy.",
-	"suction-pen": "Suction pen equipped. Click the GPU, then hold LMB on softened glue to suck it off."}
+	"suction-pen": "Suction pen equipped. Click the GPU, then hold LMB on softened glue to suck it off.",
+	"spray-gun": "Spray gun equipped. Click the detached fan assembly, then hold LMB and sweep the spray over the shroud."}
 const NAMES := {"screwdriver": "screwdriver", "air-blower": "air blower", "dev-blower": "Dev blower", "thermal-camera": "thermal camera",
 	"spudger": "spudger", "ipa-wipe": "IPA wipe", "paste-syringe": "paste syringe", "fan-oiler": "fan oiler", "loupe": "loupe",
-	"heat-gun": "heat gun", "suction-pen": "suction pen"}
+	"heat-gun": "heat gun", "suction-pen": "suction pen", "spray-gun": "spray gun"}
 const RETURN_NOTICES := {
 	"screwdriver": "Screwdriver returned. Hands are free for the fan cable.",
 	"air-blower": "Air blower returned.",
@@ -45,7 +54,7 @@ const RETURN_NOTICES := {
 
 var locations := {"screwdriver": "toolbox", "air-blower": "toolbox", "dev-blower": "toolbox", "thermal-camera": "stand",
 	"spudger": "toolbox", "ipa-wipe": "toolbox", "paste-syringe": "toolbox", "fan-oiler": "toolbox", "loupe": "toolbox",
-	"heat-gun": "stand", "suction-pen": "toolbox"}
+	"heat-gun": "stand", "suction-pen": "toolbox", "spray-gun": "stand"}
 ## Stand-mounted tools' stand nodes, by tool id.
 var stands: Dictionary = {}
 var location: String:
@@ -139,21 +148,23 @@ func build_stand(id: String, desk: Node3D) -> void:
 	plate.position = Vector3(0, 0.05, 0.302)
 	stand.add_child(plate)
 	var tool: Node3D = load(STAND_SCENES[id]).instantiate()
-	tool.name = "HeatGun"
+	tool.name = STAND_NODES[id][0]
 	stand.add_child(tool)
 	tool.scale = Vector3.ONE * STAND_TOOL_SCALE
-	# The gun stands on its foot between the cradles.
-	tool.position = Vector3(0, 0.42, 0)
+	var rest = STAND_NODES[id][1]
+	tool.position = rest if rest != null else Vector3(0, PLINTH_TOP - preload("res://scripts/asset_contract.gd").bounds_in(tool).position.y * STAND_TOOL_SCALE, 0)
 	tool.set_meta("action", id)
 	stands[id] = stand
 	nodes[id] = tool
 	homes[id] = tool.transform
 	place_stands(desk, false)
 
-## Desk-local spot for the heat gun's stand: right of the mat and in front of the unrolled tool
-## roll in the starter shop, behind the roll at the right end of the full-size fixture desk.
+## Desk-local spots for the stands. Starter shop: the heat gun right of the mat in front of the
+## unrolled tool roll, the spray gun in the front right corner past the screw tray. Full-size
+## fixture desk: both behind the roll at its right end, the spray gun left of the heat gun.
 func place_stands(_desk: Node3D, starter: bool) -> void:
 	if stands.has("heat-gun"): stands["heat-gun"].position = Vector3(4.65, 0.0, 0.15) if starter else Vector3(7.6, 0.0, -1.6)
+	if stands.has("spray-gun"): stands["spray-gun"].position = Vector3(4.6, 0.0, 3.3) if starter else Vector3(5.95, 0.0, -1.6)
 
 func tool_node(id: String) -> Node3D:
 	return nodes.get(id, screwdriver)
@@ -259,7 +270,12 @@ func held_pose(id: String = "screwdriver") -> Transform3D:
 	var aspect: float = get_viewport().get_visible_rect().size.aspect()
 	var half_height: float = 2.3 * tan(deg_to_rad(camera.fov / 2.0))
 	var blower: bool = id in BLOWERS
-	var size: float = minf(0.32 if blower else 0.36, half_height * aspect * 0.58)
+	var size: float = minf(0.32 if blower else 0.36, half_height * aspect * 0.58) * HELD_SCALE.get(id, 1.0)
+	# The spray gun is held upright by its grip, nozzle into the scene and turned a little to
+	# show its side and cup.
+	if id in PAINT_TOOLS:
+		return Transform3D(Basis.from_euler(Vector3(0.04, deg_to_rad(112), 0)).scaled(Vector3.ONE * size),
+			Vector3(half_height * aspect * 0.55, -half_height * 0.72, -2.3))
 	return Transform3D(Basis.from_euler(Vector3(0.1, -0.2, 2.2 if blower else 0.9)).scaled(Vector3.ONE * size),
 		Vector3(half_height * aspect * (0.42 if blower else 0.65),
 			-half_height * (0.42 if blower else 0.60), -2.3))
@@ -270,7 +286,7 @@ func blower_equipped() -> bool:
 ## The equipped tool works in a part's focus view (click the part to open it).
 func focus_tool() -> bool:
 	var id := equipped_tool
-	return id == "screwdriver" or id in BLOWERS or id in SURFACE_TOOLS or id in VIEW_TOOLS or id in GLUE_TOOLS
+	return id == "screwdriver" or id in BLOWERS or id in SURFACE_TOOLS or id in VIEW_TOOLS or id in GLUE_TOOLS or id in PAINT_TOOLS
 
 ## The held blower's nozzle axis in world space.
 func blower_axis() -> Vector3:
@@ -292,5 +308,5 @@ func blower_points_at(point: Vector3) -> bool:
 
 func _process(_delta: float) -> void:
 	var id := equipped_tool
-	if (id == "screwdriver" or id in SURFACE_TOOLS or id in VIEW_TOOLS or id in GLUE_TOOLS) and not busy:
+	if (id == "screwdriver" or id in SURFACE_TOOLS or id in VIEW_TOOLS or id in GLUE_TOOLS or id in PAINT_TOOLS) and not busy:
 		tool_node(id).transform = held_pose(id)

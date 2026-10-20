@@ -11,8 +11,24 @@ const GOOD_CONTACT := 0.9
 
 static func rows(bench: Node3D) -> Array[Dictionary]:
 	if not bench.gpu.visible: return [job(bench.jobs)]
-	return [job(bench.jobs), dust(bench.cleaning), paste(bench.paste), bearing(bench.bearing),
-		connector(bench.connector), glue(bench.glue), assembly(bench.service), test(bench)]
+	var found: Array[Dictionary] = [job(bench.jobs), dust(bench.cleaning), paste(bench.paste), bearing(bench.bearing),
+		connector(bench.connector), glue(bench.glue)]
+	# Only a respray card has a paint row.
+	if bench.paint.wanted_colour != "": found.append(paint(bench.paint))
+	found.append_array([assembly(bench.service), test(bench)])
+	return found
+
+## A customer's respray of the fan shroud; not a fault, but the card does not go back until it is
+## done in the paint they asked for.
+static func paint(spray: Node) -> Dictionary:
+	var asked: String = spray.paint_label(spray.wanted_colour, spray.wanted_finish)
+	if spray.satisfied(): return row("Respray", DONE, "Shroud %s" % asked)
+	var gun := " · gun loaded %s" % spray.paint_label(spray.gun_colour, spray.gun_finish)
+	if spray.coat_colour == "": return row("Respray", FAULT, "Wants %s · unpainted%s" % [asked, gun])
+	var coat: String = spray.paint_label(spray.coat_colour, spray.coat_finish)
+	return row("Respray", PARTIAL if spray.coat_colour == spray.wanted_colour and spray.coat_finish == spray.wanted_finish else FAULT,
+		"Wants %s · %s coat %s%s%s" % [asked, coat, "done" if spray.finished else percent(spray.progress()), gun,
+		"" if "fan-assembly" in spray.bench.service.removed else " · take the fan off to spray"])
 
 ## Megacorp warranty glue: not a fault the customer sees, but the screws stay stuck until it is off.
 static func glue(seals: Node) -> Dictionary:
@@ -36,8 +52,9 @@ static func connector(edge: Node) -> Dictionary:
 static func job(jobs: Node) -> Dictionary:
 	var active: Dictionary = jobs.active()
 	if active.is_empty(): return row("Job", INFO, "No card on the bench · balance $%d" % jobs.balance)
-	return row("Job", INFO, "#%d %s (%s) · %s · faults: %s · %s%s" % [active.id, active.customer, active.source,
-		"in the box" if active.state == "boxed" else "on the bench", ", ".join(active.faults), jobs.value_text(active),
+	return row("Job", INFO, "#%d %s (%s) · %s · %s · %s%s" % [active.id, active.customer, active.source,
+		"in the box" if active.state == "boxed" else "on the bench",
+		"respray: %s %s" % [active.get("finish", "gloss"), active.get("paint", "")] if jobs.is_respray(active) else "faults: " + ", ".join(active.faults), jobs.value_text(active),
 		" · %s" % jobs.due_text(active) if jobs.is_tech(active) else " · quote $%d · %s" % [active.quote, jobs.due_text(active)]])
 
 static func row(label: String, state: String, detail: String) -> Dictionary:

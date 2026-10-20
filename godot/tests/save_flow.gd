@@ -234,13 +234,17 @@ func scenarios() -> void:
 		if not card.is_empty():
 			var job: Dictionary = jobs.active()
 			var stage: String = card.get("stage", "boxed")
-			expect(job.get("faults", []) == card.faults and job.get("state") == stage and jobs.is_tech(job) == (card.source == "tech"),
+			expect(job.get("faults", []) == card.get("faults", []) and job.get("state") == stage and jobs.is_tech(job) == (card.source == "tech"),
 				"%s did not set up its card: %s %s" % [name, job.get("faults"), job.get("state")])
 			if card.has("brand"): expect(job.brand == card.brand, "%s card was %s" % [name, job.brand])
 			if card.get("glued", "") == "fan": expect(job.glued == bench.service.fan_screws, "%s card was not glued over the fan screws" % name)
+			# A respray card carries its paint and has nothing broken: only the paint is left to do.
+			if card.get("mod", "") == "repaint": expect(jobs.is_respray(job) and job.paint == card.paint and job.finish == card.get("finish", job.finish) and
+				bench.paint.wanted_colour == card.paint, "%s was not a %s respray: %s" % [name, card.paint, job.get("paint")])
 			if stage == "bench":
 				var faults: Array[String] = []
-				faults.assign(card.faults)
+				faults.assign(card.get("faults", []))
+				if card.get("mod", "") == "repaint": faults.append("paint")
 				expect(bench.gpu.visible and jobs.problems() == faults, "%s card was not in the holder with %s: %s" % [name, faults, jobs.problems()])
 			else:
 				expect(not bench.gpu.visible and bench.delivery_box.location == "desk", "%s card was not boxed on the desk" % name)
@@ -259,6 +263,9 @@ func scenarios() -> void:
 		if name == "02_paste_job.cfg":
 			await stand_at_card(bench)
 			await capture("save-scenario-paste-job")
+		if name == "08_respray_job.cfg":
+			await stand_at_card(bench)
+			await capture("save-scenario-respray-job")
 		await free_bench(bench)
 	# The Old Town scenario is one good return from opening the next zone.
 	var old_town := await make_bench()
