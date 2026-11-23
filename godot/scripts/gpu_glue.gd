@@ -245,8 +245,7 @@ func work_at(hit: Dictionary, delta: float) -> bool:
 		deny("This glue is rock hard. Warm it with the heat gun until it goes soft and glossy.")
 		return false
 	slurping = true
-	var speed: float = debug_suck_speed if GameMode.dev() else 1.0
-	seals[aimed].amount = maxf(0.0, seals[aimed].amount - delta * speed / SUCK_TIME)
+	seals[aimed].amount = maxf(0.0, seals[aimed].amount - delta * debug_suck_speed / SUCK_TIME)
 	if seals[aimed].amount <= 0.0: clear_seal(aimed)
 	else: refresh(aimed)
 	changed.emit()

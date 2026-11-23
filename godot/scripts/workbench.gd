@@ -286,9 +286,9 @@ func _ready() -> void:
 		hud.set_status("Debug: the board is the job ladder (seed %d)." % jobs.LADDER_SEED if jobs.reseed(jobs.LADDER_SEED, true)
 			else "Debug: return the card on the bench before posting the job ladder."))
 	hud.debug_repair_speed_changed.connect(set_debug_repair_speed)
-	hud.debug_glue_soft_time_changed.connect(func(seconds: float): if GameMode.dev(): glue.soft_time = seconds)
+	hud.debug_glue_soft_time_changed.connect(func(seconds: float): glue.soft_time = seconds)
 	hud.debug_advance_clock_requested.connect(func(): if GameMode.dev(): jobs.shop_minutes += 60.0)
-	# Fixtures start at authored rates, independent of the developer's saved play tuning.
+	# Play in either mode uses the project's tuning (`tuning/`); fixtures start at authored rates.
 	if get_tree().current_scene == self: hud.load_repair_speeds()
 	hud.return_requested.connect(tools.return_tool)
 	hud.cable_requested.connect(service.toggle_cable)
@@ -326,6 +326,10 @@ func _ready() -> void:
 	tools.notice.connect(hud.set_status)
 	service.notice.connect(hud.set_status)
 	cleaning.notice.connect(hud.set_status)
+	# The first customer's card: once it is spotless, say how it goes back.
+	cleaning.notice.connect(func(_text: String):
+		var hint := first_return_hint()
+		if hint != "": hud.set_status(hint))
 	testing_station.notice.connect(hud.set_status)
 	test_monitor.notice.connect(hud.set_status)
 	paste.notice.connect(hud.set_status)
@@ -365,10 +369,30 @@ func _ready() -> void:
 		boot_save.call_deferred()
 
 ## Product play: a load carried across the scene reload, or one asked for on the command line.
+## Without one it is a new game, which opens on the first customer.
 func boot_save() -> void:
 	var status := SaveGame.boot(self)
 	if status != "": hud.set_status(status)
+	else: welcome()
 	hud.refresh_saves()
+
+## A new game's first minute: the first customer is already on the garden path with their card,
+## and the player starts facing the delivery hatch they are walking up to.
+func welcome() -> void:
+	if delivery_window == null: return
+	jobs.welcome()
+	var body: Node3D = camera_rig.body
+	if body == null: return
+	var to_hatch: Vector3 = delivery_window.sill_transform().origin - body.global_position
+	camera_rig.look_yaw = atan2(-to_hatch.x, -to_hatch.z)
+	camera_rig.update_camera()
+
+## Once the first customer's card is clean and back together, how it goes back: they have not
+## used the computer's bench page yet. Empty for any other job, or before then.
+func first_return_hint() -> String:
+	var job: Dictionary = jobs.active()
+	if not job.get("first", false) or job.state != "bench" or jobs.return_block() != "" or not jobs.problems().is_empty(): return ""
+	return "%s's card is spotless. Hand it back: click the shop computer by the front wall, open My bench (F2) and press Return." % job.customer
 
 ## F5 and the Saves menu.
 func quicksave() -> void:
@@ -422,7 +446,6 @@ func toggle_test_gpu() -> void:
 		hud.set_testing_mode(not was_installed)
 
 func set_debug_repair_speed(id: String, multiplier: float) -> void:
-	if not GameMode.dev(): return
 	match id:
 		"dust": cleaning.debug_clear_speed = multiplier
 		"scrape": paste.debug_scrape_speed = multiplier
@@ -515,7 +538,9 @@ func refresh_ui() -> void:
 				"the tech's tag on the lid lists the faults they found" if jobs.is_tech(jobs.active()) else "the customer left a note on the lid"])
 		return
 	if not camera_rig.legacy_test_mode:
+		var return_hint := first_return_hint()
 		hud.set_status("Carrying the empty box. Aim at a clear patch of floor or desk and press E or click to set it down; Q puts it back." if carrying_empty_box() else
+			return_hint if return_hint != "" else
 			"GPU powered on the test board. Watch the monitor; hold LMB on the card and move the mouse to rock it in its slot. E removes it." if testing_station.installed else
 			"Part in left hand. E on the mat places it and keeps your tool; R opens focus, T the tool bag. RMB rotates and F flips." if inspection.held or service.held_part != "" else
 			"Thermal camera: hold RMB to scan visible surfaces. Q returns it to the stand." if tools.equipped_tool == "thermal-camera" else
@@ -914,6 +939,7 @@ func _process(delta: float) -> void:
 		if not camera_rig.legacy_test_mode:
 			var aimed := interaction_hit(get_viewport().get_visible_rect().size * 0.5)
 			hud.update_reticle(aimed, tools, inspection, service, camera_rig.captured, seated_card(aimed), "empty" if carrying_empty_box() else delivery_box.location)
+			if camera_rig.captured: paint.hover(aimed.get("target"))
 			return
 		var over_ui: bool = get_viewport().gui_get_hovered_control() != null
 		var hit: Dictionary = {} if over_ui else picker.hit_at(get_viewport().get_mouse_position())

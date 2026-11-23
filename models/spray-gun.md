@@ -37,7 +37,14 @@ Keep these object names; `scripts/gpu_paint.gd` finds them by name:
 
 - `Cup`, `CupLid`, `CupStrap`, `PaintBand`: a click loads the next colour. `PaintBand` takes the
   loaded paint as its material.
-- `FinishKnob` (the upper rear knob): a click swaps matte and gloss.
+- `FinishKnob` (the upper rear knob): a click swaps matte and gloss. It turns a quarter turn
+  about its thinnest extent, through the middle of its bounds, so keep it a round knob whose
+  axis is its thinnest dimension.
+- `CupNeck` (the cup rocks about its top when it loads a colour) and `StrapBolt` (rocks with the
+  cup).
+
+Both controls glow in Godot (`press_highlight.gdshader`, plus a ring round the knob) while the gun
+is aimed at out of hand; the glow is a runtime overlay, so the model needs no highlight geometry.
 
 `scenes/spray_gun.tscn` adds the `ColourLabel` on the band (tilted with the cup) and the
 `FinishLabel` on the grip; move them if the cup or grip moves. The desk stand stands the gun on

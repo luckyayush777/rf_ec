@@ -31,15 +31,16 @@ Developed and checked with **Godot 4.7.2**, using **GDScript and the Compatibili
 - Focus cleaning: hold LMB and sweep over visible dust; RMB drag or Flip part exposes the backplate. Only the selected part and its live dust masks appear in focus; the progress bar tracks that part. A large Return tool area puts the equipped tool away and leaves the card view open.
 - Shop **air blower** (electric duster) in the tool bag's last pocket. It works in focus: hold LMB and sweep its narrow jet. Thick felt lifts quickly in clumps; the last thin film clings and needs steady air. Air also carries a little way past the aimed surface into faces turned toward it, such as fin gaps or the fins under the fan. Cleaned dust leaves as a soft cloud with falling flakes. Its motor (a synthesized placeholder until `assets/sounds/air_blower.wav` is supplied) winds up on the trigger and coasts down after release. Blowing on an idle fan's rotor freewheels it, then it coasts to a stop; a dry bearing grinds while it spins, and the rotor cannot be serviced until it stops.
 - Development-only **Dev blower** in the toolbox. Its nozzle follows the crosshair and must point at a visible part to remove dust. Holding the trigger plays the supplied air recording, with its steady section looped. The Tab menu shows overall and per-part cleanliness. At 98% cleanliness, that part's remaining dust clears and its jingle plays once (unless sound is muted).
-- The Escape menu opens with collapsed sections: **Dust & diagnostics**, **Assembly**, **Fault setup**, **Repair speeds**, **Lighting**, **Map** and **Sound**. Click a header to expand or collapse its subpanel; expanded groups scroll inside the menu when needed. The six debug sections appear only in debug builds. **Map** has opacity sliders for the neighbourhood map's green (your turf and influence) and the contested red, applied to the N map and the wall screen and saved between runs.
-- **Lighting (debug)**: **Escape → Lighting → Scene light** scales the room lights and the light on the view outside together, from 0.2x to 1.6x. Play starts at 0.75x of the authored rig. The level persists in `user://bench_lighting.cfg`; automated fixtures ignore it.
+- The Escape menu opens with collapsed sections: **Dust & diagnostics**, **Assembly**, **Fault setup**, **Repair speeds**, **Lighting**, **Map** and **Sound**. Click a header to expand or collapse its subpanel; expanded groups scroll inside the menu when needed. The six debug sections appear only in debug builds. **Map** has opacity sliders for the neighbourhood map's green (your turf and influence) and the contested red, applied to the N map and the wall screen and saved into `tuning/map.cfg`.
+- **Debug tuning ships with the build**: the Repair speeds, Lighting and Map values are saved into the project's `tuning/` folder (`repair_speeds.cfg`, `lighting.cfg`, `map.cfg`) when you change them in developer mode from the editor. Commit those files; play in either mode, and the playtest export, loads them. Player mode cannot change them. Automated fixtures ignore them and start at the authored values.
+- **Lighting (debug)**: **Escape → Lighting → Scene light** scales the room lights and the light on the view outside together, from 0.2x to 1.6x. Without a saved level, play starts at 0.75x of the authored rig. The level persists in `tuning/lighting.cfg` and ships with the build; automated fixtures ignore it.
 - The frame rate shows in the top-right corner.
 - Debug builds have **Clean GPU**, **Advance clock 1 h** (to look at the evening and night sky) , **Fix card and return it (paid)** and **Kit out shop (buy and place everything)** under **Dust & diagnostics**. Kit-out buys every tool and upgrade and all three expansions at no cost (left of the room, behind it, and behind-left), then arranges the shop as a saved layout (`KIT_LAYOUT` in `scripts/shop_inventory.gd`, captured from a play session's build view): the PC near the front of the left square with the test station turned beside it, the queue display at the far left wall and the repair desk in the starter room's back corner. A spot that is not clear (you standing on it, a card on the desk) falls back to the clear floor nearest the repair desk, or leaves the desk or PC where it is. Hands must be empty and build view closed. The last one strips any glue, reassembles the card, clears every fault and returns it through the normal portal return, so the client pays (and a customer scores it) as usual; the card must be unboxed, set down and off the test board. Debug builds also have **Disassemble GPU** / **Reassemble GPU** under **Assembly**. Clean GPU clears every dust mask; a connected test monitor recovers as the card cools (dried paste still throttles it). Disassemble GPU unplugs the cable, moves all eight screws into their tray rows, and lays the heatsink and fan out on the mat just left of the card; normal refitting still works afterward. Disassembly is available when the GPU is set down and off the test board.
 - Low-density dust remains visible until its mask is fully erased. In debug builds, the bottom **highlight dust** button toggles a magenta view of remaining dust through parts. If dust remains 30 seconds after equipping the Dev blower, this view turns on automatically. Rotate, flip or remove parts to expose dust before cleaning it.
 - Pointer release, Escape and window focus loss pause active screw turns. Tool/cable/inspection changes are blocked during active service animations.
 - Screwdriver, blowers and cleaning jingles share a sound toggle; see [asset credits](ASSET_CREDITS.md).
 - **Repair status overlay** (debug builds, developer aid): expand **Escape → Dust & diagnostics** and switch on **Repair status overlay**; the choice is remembered. It lists the Job (including the rolled faults the customer only hints at, or the colour of a respray), then Dust, Thermal paste, Fan bearing, Respray (on a respray card), Assembly and the live Test run readout, each red (broken or untouched), yellow (in progress) or green (done), with hidden truth such as paste contact percentage. It stays visible during play and above focus views.
-- **Repair speeds (debug)**: expand **Escape → Repair speeds** and adjust **Dust clearing**, **IPA wiping**, **Paste scraping** or **Glue suction**, and **Glue stays soft** (how many seconds heated megacorp glue stays soft, 10-180 s, default 60). Each multiplier ranges from 0.1x to 20x; 1x is the original speed and higher values remove material faster. Changes apply immediately and persist in `user://bench_repair_speeds.cfg`. **Reset repair speeds to 1x** restores the baseline (and 60 s for the glue). Dust affects both blowers; IPA affects paste residue and fan-shaft gunk. Brush sizes, scrape-before-wipe rules and paste application stay the same. Release builds always use the original rates. Automated fixtures start at 1x regardless of saved play tuning.
+- **Repair speeds (debug)**: expand **Escape → Repair speeds** and adjust **Dust clearing**, **IPA wiping**, **Paste scraping** or **Glue suction**, and **Glue stays soft** (how many seconds heated megacorp glue stays soft, 10-180 s, default 60). Each multiplier ranges from 0.1x to 20x; 1x is the original speed and higher values remove material faster. Changes apply immediately and persist in `tuning/repair_speeds.cfg`. **Reset repair speeds to 1x** restores the baseline (and 60 s for the glue). Dust affects both blowers; IPA affects paste residue and fan-shaft gunk. Brush sizes, scrape-before-wipe rules and paste application stay the same. Player mode and exported builds use the saved rates. Automated fixtures start at 1x regardless of the saved tuning.
 - **Sound mix**: expand **Escape → Sound** for a Master slider and one slider per sound (fan quiet/loud loops, bearing grind, air blower motor, Dev blower air, screwdriver, clean jingle, GPU seating, part reattached (work done), fan cable plug, monitor button, racing game, sticker peel, spudger scrape, IPA wipe, paste squeeze, bearing oil drop, heat gun, suction pen, spray paint hiss, payment ka-ching, tip motif, unboxing, card set down, delivery hatch shutter, equipment placed, shop PC keys and mouse), from silent to 200%. Changes apply live. Run from the editor, they save into `default_bus_layout.tres`, so they can be committed and are also editable in the editor's bottom **Audio** tab; exported builds save them to user settings.
 - Service-rule evaluator, exercised against 1,024 checked-in expected decisions and used by the live cable/screw controller.
 
@@ -97,9 +98,10 @@ pickup objects. There is no jumping or free physics throwing.
 ## Player mode and playtest builds
 
 **Player mode** is the game a playtester gets: the $100 starting wallet (no unlimited funds
-and no switch for it), and no debug menu sections, Dev blower, kit-out, repair-speed
-multipliers, scenarios or FPS readout. The Escape menu keeps Saves (save, load, new game),
-Controls and Sound. Elsewhere in this README, "debug builds" means developer mode.
+and no switch for it), and no debug menu sections, Dev blower, kit-out, scenarios or FPS
+readout. The Escape menu keeps Saves (save, load, new game), Controls and Sound. The repair
+speeds, light level and map turf set in the debug sections are saved into `tuning/` and apply
+in player mode and the export too. Elsewhere in this README, "debug builds" means developer mode.
 
 - Exported builds are always player mode: a release export by definition, and the
   **Windows Playtest** preset (`export_presets.cfg`) also adds the `player` feature, so a
@@ -168,7 +170,17 @@ Main Run Args**.
 
 ## Repair jobs
 
-Play opens in a small, worn workshop with an empty bench and an air blower. In developer mode **unlimited funds is enabled**; turn it off on the PC shop page to use the $100 starting wallet and job earnings. Player mode always uses the wallet. The loop:
+Play opens in a small, worn workshop with an empty bench and an air blower. In developer mode **unlimited funds is enabled**; turn it off on the PC shop page to use the $100 starting wallet and job earnings. Player mode always uses the wallet.
+
+**The first customer.** A new game (not a loaded one) skips the job board for its first job:
+at 09:00 you stand facing the delivery hatch while someone from Lakeside Lane comes up the
+garden path with a dusty card, rings the bell and says what is wrong (the fan roars and is
+caked in dust). It is already accepted. Carry it to the desk, open it and blow the fan clean
+with the air blower; only its outside is dusty. Once it is spotless the status line says how it
+goes back (the shop computer's **My bench** page, **Return**). It is a fixed **$30** with no
+diagnosis or labour, and a same-day return always tips, so they come back smiling. The
+notice then points at the board's respray and the tools it needs. After that the loop is the
+usual one:
 
 1. **Take a job.** Walk to the shop computer, a beige 486 with a green-phosphor CRT on
    the desk by the front wall, and click its screen. The internal **BENCHWORKS REPAIR-NET**
@@ -292,10 +304,13 @@ about what a tech pays for a dust job, and it needs only the screwdriver and the
 ($15), so it is early work that sends you into the card. Nothing is broken and nothing is
 glued: the card arrives clean, freshly pasted and oiled.
 
-1. **Load the gun.** It stands on its cradle at the front right of the bench. Click its paint
-   cup once for the next colour (red, green, blue, white, black, then red again); the cup shows
-   the paint and its label names it. Click the knob at the back to switch matte and gloss. With
-   the gun in hand, the focus view's **Colour** and **Finish** buttons do the same.
+1. **Load the gun.** It stands on its cradle at the front right of the bench. Aim at it and
+   its two controls light up, the one under the crosshair brightest: the paint cup glows and a
+   ring pulses round the small knob at the back. Click the cup once for the next colour (red,
+   green, blue, white, black, then red again): the paint shakes in the cup, which rocks on its
+   neck and flashes the new colour, and its band and label show it. Click the knob to switch
+   matte and gloss: it clicks round a quarter turn for matte and back for gloss. With the gun in
+   hand, the focus view's **Colour** and **Finish** buttons do the same, with the same sounds.
 2. Unbox the card, unplug the fan cable, take out the four fan screws and lift the fan
    assembly onto the mat. The gun refuses to spray a fan still on the card: the overspray
    would coat the board.
@@ -721,6 +736,7 @@ $godotExe = 'C:\Users\user\Desktop\ayush.dev\godot\Godot_v4.7.2-stable_win64_con
 & $godotExe --headless --path godot --script res://tests/neighbourhood_flow.gd
 & $godotExe --headless --path godot --script res://tests/save_flow.gd
 & $godotExe --headless --path godot --script res://tests/respray_flow.gd
+& $godotExe --headless --path godot --script res://tests/first_customer_flow.gd
 
 # Run the game, or open the editor.
 & $godotExe --path godot

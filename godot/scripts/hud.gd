@@ -3,9 +3,11 @@ const GameMode = preload("res://scripts/game_mode.gd")
 const AudioMix = preload("res://scripts/audio_mix.gd")
 const RepairStatus = preload("res://scripts/repair_status.gd")
 const DEBUG_SETTINGS := "user://bench_debug.cfg"
-const REPAIR_SPEED_SETTINGS := "user://bench_repair_speeds.cfg"
-const LIGHT_SETTINGS := "user://bench_lighting.cfg"
-const MAP_SETTINGS := "user://bench_map.cfg"
+## The debug Repair speeds, Lighting and Map tuning: saved into the project by developer play
+## from the editor, committed, and loaded by play in both modes, so builds ship it.
+const REPAIR_SPEED_SETTINGS := "res://tuning/repair_speeds.cfg"
+const LIGHT_SETTINGS := "res://tuning/lighting.cfg"
+const MAP_SETTINGS := "res://tuning/map.cfg"
 const NeighbourhoodMap = preload("res://scripts/neighbourhood_map.gd")
 ## The debug Lighting slider's range; `day_cycle.gd` clamps to the same.
 const LIGHT_RANGE := Vector2(0.2, 1.6)
@@ -402,7 +404,7 @@ func refresh_saves() -> void:
 	quickload_button.disabled = quick == ""
 	autoload_button.disabled = auto == ""
 
-## Debug rate multipliers for playtesting. The original tool strengths are still the baseline.
+## Rate multipliers over the original tool strengths, tuned in developer play; builds ship them.
 func build_repair_speed_controls(parent: Control) -> void:
 	repair_speed_panel = VBoxContainer.new()
 	repair_speed_panel.visible = GameMode.dev()
@@ -468,7 +470,7 @@ func build_repair_speed_controls(parent: Control) -> void:
 		debug_glue_soft_time_changed.emit(value)
 		save_repair_speeds())
 	var hint := Label.new()
-	hint.text = "1x = current speed. Higher = faster. Saved between runs."
+	hint.text = "1x = current speed. Higher = faster. Saved into the project (tuning/), so builds use it."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 13)
 	repair_speed_panel.add_child(hint)
@@ -480,14 +482,14 @@ func build_repair_speed_controls(parent: Control) -> void:
 		save_repair_speeds())
 
 func set_glue_soft_time(seconds: float) -> void:
-	if not GameMode.dev() or glue_soft_slider == null: return
+	if glue_soft_slider == null: return
 	if not is_finite(seconds): seconds = Glue.DEFAULT_SOFT_TIME
 	glue_soft_slider.set_value_no_signal(clampf(seconds, GLUE_SOFT_RANGE.x, GLUE_SOFT_RANGE.y))
 	glue_soft_value.text = "%d s" % glue_soft_slider.value
 	debug_glue_soft_time_changed.emit(glue_soft_slider.value)
 
 func set_repair_speed(id: String, value: float) -> void:
-	if not GameMode.dev() or not repair_speed_sliders.has(id): return
+	if not repair_speed_sliders.has(id): return
 	if not is_finite(value): value = 1.0
 	value = clampf(value, MIN_REPAIR_SPEED, MAX_REPAIR_SPEED)
 	repair_speed_sliders[id].set_value_no_signal(value)
@@ -495,8 +497,8 @@ func set_repair_speed(id: String, value: float) -> void:
 	repair_speed_values[id].text = "%.1fx" % applied
 	debug_repair_speed_changed.emit(id, applied)
 
+## Applies the project's repair speeds in either mode (play only; fixtures keep 1x).
 func load_repair_speeds() -> void:
-	if not GameMode.dev(): return
 	var settings := ConfigFile.new()
 	if settings.load(repair_speed_settings_path) != OK: return
 	for entry in REPAIR_SPEEDS:
@@ -505,6 +507,7 @@ func load_repair_speeds() -> void:
 	var soft: Variant = settings.get_value("glue", "soft_time", Glue.DEFAULT_SOFT_TIME)
 	set_glue_soft_time(float(soft) if soft is float or soft is int else Glue.DEFAULT_SOFT_TIME)
 
+## Developer play only: players never write the project's tuning.
 func save_repair_speeds() -> void:
 	if not GameMode.dev(): return
 	var settings := ConfigFile.new()
@@ -537,13 +540,14 @@ func build_light_controls(parent: Control) -> void:
 	light_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(light_value)
 	light_slider.value_changed.connect(func(value: float):
+		if not GameMode.dev(): return
 		light_value.text = "%.2fx" % value
 		debug_light_changed.emit(value)
 		var settings := ConfigFile.new()
 		settings.set_value("lighting", "scene", value)
 		settings.save(light_settings_path))
 	var hint := Label.new()
-	hint.text = "Scales the room lights and the view outside. Saved between runs."
+	hint.text = "Scales the room lights and the view outside. Saved into the project (tuning/), so builds use it."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 13)
 	parent.add_child(hint)
@@ -553,10 +557,10 @@ func show_light_level(value: float) -> void:
 	light_slider.set_value_no_signal(value)
 	light_value.text = "%.2fx" % light_slider.value
 
-## Applies a saved level, if any (play only; fixtures keep the default).
+## Applies the project's level, if any, in either mode (play only; fixtures keep the default).
 func load_light_level() -> void:
 	var settings := ConfigFile.new()
-	if not GameMode.dev() or settings.load(light_settings_path) != OK: return
+	if settings.load(light_settings_path) != OK: return
 	var value: Variant = settings.get_value("lighting", "scene", light_slider.value)
 	if not (value is float or value is int): return
 	show_light_level(clampf(float(value), LIGHT_RANGE.x, LIGHT_RANGE.y))
@@ -592,12 +596,13 @@ func build_map_controls(parent: Control) -> void:
 		turf_sliders[id] = slider
 		turf_values[id] = value
 		slider.value_changed.connect(func(_value: float):
+			if not GameMode.dev(): return
 			apply_turf_opacity()
 			var settings := ConfigFile.new()
 			for key in turf_sliders: settings.set_value("turf", key, turf_sliders[key].value)
 			settings.save(map_settings_path))
 	var hint := Label.new()
-	hint.text = "Opacity of your green turf and influence, and of the contested red. Saved between runs."
+	hint.text = "Opacity of your green turf and influence, and of the contested red. Saved into the project (tuning/), so builds use it."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 13)
 	parent.add_child(hint)
@@ -606,10 +611,10 @@ func apply_turf_opacity() -> void:
 	for id in turf_sliders: turf_values[id].text = "%d%%" % roundi(turf_sliders[id].value * 100.0)
 	debug_turf_opacity_changed.emit(turf_sliders.ours.value, turf_sliders.war.value)
 
-## Applies saved turf opacities, if any (play only; fixtures keep the defaults).
+## Applies the project's turf opacities, if any, in either mode (play only; fixtures keep the defaults).
 func load_turf_opacity() -> void:
 	var settings := ConfigFile.new()
-	if not GameMode.dev() or settings.load(map_settings_path) != OK: return
+	if settings.load(map_settings_path) != OK: return
 	for id in turf_sliders:
 		var value: Variant = settings.get_value("turf", id, turf_sliders[id].value)
 		if value is float or value is int: turf_sliders[id].set_value_no_signal(clampf(float(value), 0.0, 1.0))
@@ -861,7 +866,9 @@ func update_reticle(hit: Dictionary, tools: Node, inspection: Node, service: Nod
 		"test_board": prompt = "[E] connect / remove GPU"
 		"monitor_power": prompt = "[E] monitor power"
 		"toolbox": prompt = "[E] unroll tool bag"
-		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen", "spray-gun": prompt = "[E] pick up " + action.replace("-", " ")
+		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen": prompt = "[E] pick up " + action.replace("-", " ")
+		# Its glowing cup and knob load it (gpu_paint.gd lights them while it is aimed at).
+		"spray-gun": prompt = "[E] pick up spray gun   ·   glowing cup: colour   ·   back knob: finish"
 		"paint_colour": prompt = "[E] next paint colour"
 		"paint_finish": prompt = "[E] switch matte / gloss"
 		"cable": prompt = "[E] connect / disconnect fan cable"

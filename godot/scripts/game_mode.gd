@@ -1,7 +1,8 @@
 extends RefCounted
 ## The player's game, or the developer's tools over it. Player mode is what a playtest build ships:
-## a real wallet, and no debug menu sections, dev blower, repair-speed multipliers, scenarios or
-## FPS readout. Release exports, exports with the `player` feature (the playtest preset) and
+## a real wallet, and no debug menu sections, dev blower, scenarios or FPS readout. The tuning set
+## in those sections (repair speeds, light, map turf) is saved into the project's `tuning/` and
+## applies in both modes. Release exports, exports with the `player` feature (the playtest preset) and
 ## `-- --player` are always player mode; in a debug build the Escape menu's Saves section switches
 ## modes and the choice is remembered between runs. Scripted runs (the check suites) ignore that
 ## remembered choice, so they keep the developer tools unless a test sets `player_mode` itself.

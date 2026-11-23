@@ -38,6 +38,12 @@ const FULL := 255
 ## Faces turned further down than this (with the card in its holder) are the shroud's underside:
 ## nobody sees it, so it is neither painted nor counted.
 const UNDERSIDE := -0.3
+## A triangle whose normal leans this close to a second axis (as on a 45-degree bevel) is drawn
+## into that axis's mask face too: the shader picks the face per pixel and can land on either.
+const TIE := 0.97
+## Texels the coat is copied out into around every covered texel before upload, so the shader's
+## filtering never blends a painted edge with the empty mask beyond it.
+const BLEED := 2
 ## The spray's footprint on the part and how far behind the aimed face it still reaches, in world
 ## units, and how fast it builds the coat at its centre (mask bytes per second).
 const SPRAY_RADIUS := 0.09
@@ -52,6 +58,31 @@ const ML_PER_SECOND := 1.5
 ## A supplied recording replaces the synthesized placeholder hiss.
 const HISS_RECORDING := "res://assets/sounds/spray_paint.wav"
 const HISS_TRIM_DB := -10.0
+## The gun's controls answer a press (ASSET_CREDITS.md): a shake of paint as the cup loads the
+## next colour, a detent click as the knob turns between gloss and matte; each slightly re-pitched.
+const COLOUR_SOUND = preload("res://assets/sounds/spray_gun_colour.wav")
+const FINISH_SOUND = preload("res://assets/sounds/spray_gun_finish.wav")
+const CONTROL_SOUND_DB := {"colour": -9.0, "finish": -6.0}
+## Aiming at the gun out of hand (on its stand or the desk) lights its two controls so it is
+## clear where to click: the one under the crosshair brighter. A press flashes it.
+const HIGHLIGHT = preload("res://shaders/press_highlight.gdshader")
+const HALO = preload("res://shaders/press_halo.gdshader")
+const HIGHLIGHT_COLOR := Color("ffcc5c")
+## The ring round the knob, as a multiple of the knob's size.
+const HALO_SIZE := 2.6
+const GLOW_AIMED := 1.0
+const GLOW_OTHER := 0.45
+const FLASH_GLOW := 2.4
+const FLASH_TIME := 0.35
+## The knob is small: the picker also takes clicks within this radius of it (gun units).
+const KNOB_REACH := 0.13
+## The knob sits a quarter turn round for matte, back for gloss.
+const KNOB_TURN := PI * 0.5
+## A loaded colour sloshes the cup on its neck: how far it rocks (degrees) and for how long.
+const SLOSH_DEGREES := 5.0
+const SLOSH_TIME := 0.45
+## What rocks with the cup.
+const CUP_PARTS := ["Cup", "CupLid", "CupStrap", "PaintBand", "StrapBolt", "ColourLabel"]
 
 var bench: Node3D
 var surfaces: Array[Dictionary] = []
@@ -73,6 +104,23 @@ var jingle: AudioStreamPlayer
 var hiss_level := 0.0
 var speckle: ImageTexture
 var band_material: StandardMaterial3D
+var control_audio: AudioStreamPlayer
+## "colour" (the cup) and "finish" (the knob): their meshes, glow material, and how bright the
+## glow and a press's flash are now.
+var controls: Dictionary = {}
+## The control under the crosshair ("gun" for the rest of it or its stand), kept while `hover`
+## keeps reporting it.
+var aimed_control := ""
+var aim_age := 1.0
+var knob: MeshInstance3D
+var knob_rest: Transform3D
+var knob_axis := Vector3.RIGHT
+var knob_center := Vector3.ZERO
+var knob_angle := 0.0
+var knob_motion: Tween
+## While the cup sloshes: [node, rest transform, pivot and axis in its parent's space] per part.
+var slosh: Array = []
+var slosh_left := 0.0
 
 func configure(world: Node3D) -> void:
 	bench = world
@@ -97,7 +145,8 @@ func configure(world: Node3D) -> void:
 				var c: Vector3 = vertices[indices[offset + 2] if not indices.is_empty() else offset + 2]
 				var normal: Vector3 = cleaning.surface_normal(a, b, c)
 				if (mesh.global_basis * normal).normalized().y < UNDERSIDE: continue
-				cleaning.paint_triangle(coverage, a, b, c, cleaning.face_for(normal), bounds.position, size)
+				for face in faces_for(normal):
+					cleaning.paint_triangle(coverage, a, b, c, face, bounds.position, size)
 		var weights: Array[float] = []
 		var faces: Array[int] = []
 		var mass := 0.0
@@ -122,7 +171,8 @@ func configure(world: Node3D) -> void:
 		var axis_scale := mesh.global_basis.get_scale()
 		material.set_shader_parameter("unit_scale", (axis_scale.x + axis_scale.y + axis_scale.z) / 3.0)
 		var surface := {"mesh": mesh, "name": id, "bounds": bounds, "size": size, "coverage": coverage, "faces": faces,
-			"weights": weights, "data": data, "texture": texture, "material": material, "mass": mass, "painted": 0.0}
+			"weights": weights, "data": data, "texture": texture, "material": material, "mass": mass, "painted": 0.0,
+			"bleed": bleed_pairs(coverage), "dirty": false}
 		surfaces.append(surface)
 		lookup[mesh] = surface
 	band_material = StandardMaterial3D.new()
@@ -138,19 +188,114 @@ func configure(world: Node3D) -> void:
 	jingle.volume_db = -4.0
 	jingle.bus = AudioMix.JINGLE
 	add_child(jingle)
+	control_audio = AudioStreamPlayer.new()
+	control_audio.name = "SprayGunControls"
+	control_audio.bus = AudioMix.SPRAY_GUN_CONTROLS
+	add_child(control_audio)
 	# Clicking the gun's cup or its fluid knob loads it rather than picking it up.
 	var gun: Node3D = bench.tools.nodes.get(TOOL)
 	if gun != null:
 		for part in COLOUR_PARTS:
 			var node := gun.find_child(part, true, false)
 			if node != null: node.set_meta("action", "paint_colour")
-		var knob := gun.find_child("FinishKnob", true, false)
+		knob = gun.find_child("FinishKnob", true, false) as MeshInstance3D
 		if knob != null: knob.set_meta("action", "paint_finish")
+		build_controls(gun)
 	load_gun()
+
+## The glow over the cup and the knob, the knob's turning axis (its thinnest extent, through its
+## middle), and a forgiving click target round the knob while the gun is out of hand.
+func build_controls(gun: Node3D) -> void:
+	for control in [["colour", COLOUR_PARTS], ["finish", ["FinishKnob"]]]:
+		var meshes: Array[MeshInstance3D] = []
+		for part in control[1]:
+			var mesh := gun.find_child(part, true, false) as MeshInstance3D
+			if mesh != null: meshes.append(mesh)
+		var material := ShaderMaterial.new()
+		material.shader = HIGHLIGHT
+		material.set_shader_parameter("glow_color", HIGHLIGHT_COLOR)
+		controls[control[0]] = {"meshes": meshes, "material": material, "glow": 0.0, "flash": 0.0, "shown": false}
+	if knob == null: return
+	var box := knob.get_aabb()
+	knob_axis = Vector3.RIGHT if box.size.x <= box.size.y and box.size.x <= box.size.z else Vector3.UP if box.size.y <= box.size.z else Vector3.BACK
+	knob_center = box.get_center()
+	knob_rest = knob.transform
+	# The knob is too small for its glow alone to read: a ring round it shows with the glow. It
+	# follows the knob from here, out of the gun's own meshes (and so its bounds and clicks).
+	var halo := MeshInstance3D.new()
+	halo.name = "KnobHalo"
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * box.size[box.size.max_axis_index()] * HALO_SIZE
+	halo.mesh = quad
+	var ring := ShaderMaterial.new()
+	ring.shader = HALO
+	ring.set_shader_parameter("glow_color", HIGHLIGHT_COLOR)
+	halo.material_override = ring
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	halo.visible = false
+	add_child(halo)
+	controls.finish.halo = halo
+	var camera: Camera3D = bench.camera_rig.camera
+	if bench.picker != null:
+		bench.picker.targets.append({"node": knob, "id": "FinishKnob", "action": "paint_finish", "radius": KNOB_REACH,
+			"active": func(): return gun.is_visible_in_tree() and not camera.is_ancestor_of(gun)})
 
 func face_of(index: int) -> int:
 	var cleaning: Node = bench.cleaning
 	return (index / cleaning.WIDTH / cleaning.TILE) * 3 + (index % cleaning.WIDTH) / cleaning.TILE
+
+## The mask faces a triangle with this normal is drawn into: the axis it points along most, and
+## any other axis within TIE of it.
+func faces_for(normal: Vector3) -> Array[int]:
+	var faces: Array[int] = [bench.cleaning.face_for(normal)]
+	var absolute := normal.abs()
+	var most := maxf(absolute.x, maxf(absolute.y, absolute.z))
+	for axis in range(3):
+		var face := axis * 2 + (1 if normal[axis] < 0.0 else 0)
+		if face not in faces and absolute[axis] >= most * TIE: faces.append(face)
+	return faces
+
+## Pairs of mask indices, (empty texel, covered texel whose coat it shows), for every texel within
+## BLEED of the covered ones in the same face tile, nearest first.
+func bleed_pairs(coverage: PackedByteArray) -> PackedInt32Array:
+	var width: int = bench.cleaning.WIDTH
+	var tile: int = bench.cleaning.TILE
+	var source := PackedInt32Array()
+	source.resize(coverage.size())
+	source.fill(-1)
+	var ring := PackedInt32Array()
+	for index in range(coverage.size()):
+		if coverage[index] == 0: continue
+		source[index] = index
+		ring.append(index)
+	var pairs := PackedInt32Array()
+	for step in range(BLEED):
+		var next := PackedInt32Array()
+		for index in ring:
+			var x := index % width
+			var y := index / width
+			var left := x - x % tile
+			var top := y - y % tile
+			for ny in range(maxi(y - 1, top), mini(y + 1, top + tile - 1) + 1):
+				for nx in range(maxi(x - 1, left), mini(x + 1, left + tile - 1) + 1):
+					var other := ny * width + nx
+					if source[other] != -1: continue
+					source[other] = source[index]
+					pairs.append(other)
+					pairs.append(source[index])
+					next.append(other)
+		ring = next
+	return pairs
+
+## Sends a shroud mesh's coat mask to its shader, each covered texel's coat bled out over the
+## empty texels around it (`bleed_pairs`).
+func upload(surface: Dictionary) -> void:
+	var data: PackedByteArray = surface.data
+	var bleed: PackedInt32Array = surface.bleed
+	for pair in range(0, bleed.size(), 2):
+		data[bleed[pair]] = data[bleed[pair + 1]]
+	surface.texture.update(Image.create_from_data(bench.cleaning.WIDTH, bench.cleaning.HEIGHT, false, Image.FORMAT_L8, data))
+	surface.dirty = false
 
 ## "gloss red".
 static func paint_label(colour: String, finish: String) -> String:
@@ -186,16 +331,80 @@ func set_job(colour: String, finish := "gloss") -> void:
 func satisfied() -> bool:
 	return wanted_colour == "" or (finished and coat_colour == wanted_colour and coat_finish == wanted_finish)
 
-## A click on the gun's cup: the next colour.
+## A click on the gun's cup (or the focus view's Colour button): the next colour.
 func cycle_colour() -> void:
 	var colours: Array = COLOURS.keys()
 	gun_colour = colours[(colours.find(gun_colour) + 1) % colours.size()]
 	loaded()
+	pressed("colour")
 
-## A click on the gun's knob: matte or gloss.
+## A click on the gun's knob (or the focus view's Finish button): matte or gloss.
 func toggle_finish() -> void:
 	gun_finish = "matte" if gun_finish == "gloss" else "gloss"
 	loaded()
+	pressed("finish")
+
+## A control answers its press: its sound, a flash of its glow, and the cup sloshing on its
+## neck or the knob turning to the finish's position.
+func pressed(control: String) -> void:
+	if not muted:
+		control_audio.stream = COLOUR_SOUND if control == "colour" else FINISH_SOUND
+		control_audio.volume_db = CONTROL_SOUND_DB[control]
+		control_audio.pitch_scale = randf_range(0.94, 1.06)
+		control_audio.play()
+	if controls.has(control): controls[control].flash = 1.0
+	if control == "colour": start_slosh()
+	else: turn_knob()
+
+## The knob turns, with a little overshoot, to where this finish sits.
+func turn_knob() -> void:
+	if knob == null: return
+	if knob_motion != null: knob_motion.kill()
+	knob_motion = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	knob_motion.tween_method(set_knob_angle, knob_angle, KNOB_TURN if gun_finish == "matte" else 0.0, 0.22)
+
+func set_knob_angle(angle: float) -> void:
+	knob_angle = angle
+	var turn := Basis(knob_axis, angle)
+	knob.transform = knob_rest * Transform3D(turn, knob_center - turn * knob_center)
+
+## The cup rocks on its neck about the gun's side-on axis (its readable face's normal), as if the
+## paint in it had just been swapped.
+func start_slosh() -> void:
+	var gun: Node3D = bench.tools.nodes.get(TOOL)
+	if gun == null: return
+	var neck := gun.find_child("CupNeck", true, false) as MeshInstance3D
+	if neck == null: return
+	end_slosh()
+	var top := neck.get_aabb()
+	var pivot: Vector3 = neck.global_transform * (top.get_center() + Vector3(0, top.size.y * 0.5, 0))
+	var axis: Vector3 = gun.global_basis.z.normalized()
+	for part in CUP_PARTS:
+		var node := gun.find_child(part, true, false) as Node3D
+		if node == null: continue
+		var parent := node.get_parent() as Node3D
+		var to_parent := parent.global_transform.affine_inverse()
+		slosh.append([node, node.transform, to_parent * pivot, (to_parent.basis * axis).normalized()])
+	slosh_left = SLOSH_TIME
+
+## Settles the cup where it rests.
+func end_slosh() -> void:
+	for entry in slosh:
+		if is_instance_valid(entry[0]): entry[0].transform = entry[1]
+	slosh.clear()
+	slosh_left = 0.0
+
+## What the crosshair is on, a few times a second from workbench.gd: the gun out of hand (or the
+## stand it is on) lights both its controls, the one aimed at brighter.
+func hover(target: Node) -> void:
+	var gun: Node3D = bench.tools.nodes.get(TOOL)
+	if gun == null or target == null or bench.camera_rig.camera.is_ancestor_of(gun): return
+	var stand: Node3D = bench.tools.stands.get(TOOL)
+	var on_stand: bool = stand != null and stand.is_ancestor_of(gun)
+	if target != gun and not gun.is_ancestor_of(target) and not (on_stand and stand.is_ancestor_of(target)): return
+	var action: String = target.get_meta("action", "")
+	aimed_control = "colour" if action == "paint_colour" else "finish" if action == "paint_finish" else "gun"
+	aim_age = 0.0
 
 func loaded() -> void:
 	end()
@@ -223,7 +432,7 @@ func fill(surface: Dictionary, value: int) -> void:
 	for index in range(data.size()): data[index] = value if coverage[index] != 0 else 0
 	surface.data = data
 	surface.painted = surface.mass if value >= FULL else 0.0
-	surface.texture.update(Image.create_from_data(bench.cleaning.WIDTH, bench.cleaning.HEIGHT, false, Image.FORMAT_L8, data))
+	upload(surface)
 
 ## How much of the shroud the current coat covers.
 func progress() -> float:
@@ -306,6 +515,8 @@ func spray_at(hit: Dictionary, jet: Vector3, delta: float, subject: Node3D = nul
 			local_normal[face / 2] = -1.0 if face % 2 == 1 else 1.0
 			var facing := -(mesh.global_basis * local_normal).normalized().dot(jet)
 			if facing > 0.15: added += coat_at(surface, center, face, seconds * SPLASH * facing)
+	for surface in surfaces:
+		if surface.dirty: upload(surface)
 	var normal: Vector3 = (primary.global_basis * hit.normal).normalized() if primary != null else -jet
 	bench.cleaning.puffs.mist(center, normal, jet, seconds, Color(COLOURS[coat_colour].color).lerp(Color.WHITE, 0.25))
 	if added > 0.0:
@@ -341,7 +552,8 @@ func coat_at(surface: Dictionary, world_point: Vector3, face: int, seconds: floa
 	surface.data = data
 	var gained: float = added * surface.weights[face]
 	surface.painted = minf(surface.mass, surface.painted + gained)
-	surface.texture.update(Image.create_from_data(cleaning.WIDTH, cleaning.HEIGHT, false, Image.FORMAT_L8, data))
+	# Uploaded once per frame by `spray_at`, however many faces the spray reached.
+	surface.dirty = true
 	return gained
 
 func finish_if_ready(play_audio := true) -> bool:
@@ -363,6 +575,7 @@ func paint_as_asked() -> void:
 	gun_colour = wanted_colour
 	gun_finish = wanted_finish
 	load_gun()
+	snap_knob()
 	if coat_colour != wanted_colour or coat_finish != wanted_finish: start_coat()
 	for surface in surfaces: fill(surface, FULL)
 	finished = true
@@ -379,9 +592,11 @@ func set_muted(value: bool) -> void:
 	if muted:
 		hiss.stop()
 		jingle.stop()
+		control_audio.stop()
 
 ## The hiss follows the trigger: a quick rise when pressed, a short tail when released.
 func _process(delta: float) -> void:
+	update_controls(delta)
 	if hiss == null: return
 	var target := 1.0 if spraying else 0.0
 	hiss_level = move_toward(hiss_level, target, delta * (14.0 if target > hiss_level else 7.0))
@@ -390,6 +605,43 @@ func _process(delta: float) -> void:
 		return
 	if not hiss.playing: hiss.play()
 	hiss.volume_db = linear_to_db(hiss_level) + HISS_TRIM_DB
+
+## The controls' glow fades toward what the aim asks for and a press's flash fades out (the cup's
+## flash tinted with the paint it just loaded); the cup rocks while it sloshes.
+func update_controls(delta: float) -> void:
+	aim_age += delta
+	if aim_age > 0.25: aimed_control = ""
+	for id in controls:
+		var control: Dictionary = controls[id]
+		control.flash = maxf(0.0, control.flash - delta / FLASH_TIME)
+		var target := 0.0 if aimed_control == "" else GLOW_AIMED if aimed_control == id else GLOW_OTHER
+		control.glow = move_toward(control.glow, target, delta * 5.0)
+		var strength: float = control.glow + control.flash * FLASH_GLOW
+		var material: ShaderMaterial = control.material
+		material.set_shader_parameter("strength", strength)
+		if id == "colour":
+			material.set_shader_parameter("glow_color", HIGHLIGHT_COLOR.lerp(Color(COLOURS[gun_colour].color).lightened(0.35), control.flash))
+		var shown := strength > 0.001
+		var halo: MeshInstance3D = control.get("halo")
+		if halo != null and shown:
+			(halo.material_override as ShaderMaterial).set_shader_parameter("strength", strength)
+			halo.global_transform = Transform3D(Basis.IDENTITY.scaled(knob.global_basis.get_scale()), knob.global_transform * knob_center)
+		if shown == control.shown: continue
+		control.shown = shown
+		for mesh in control.meshes: mesh.material_overlay = material if shown else null
+		if halo != null: halo.visible = shown
+	if slosh.is_empty(): return
+	slosh_left -= delta
+	if slosh_left <= 0.0:
+		end_slosh()
+		return
+	var t := 1.0 - slosh_left / SLOSH_TIME
+	var angle := deg_to_rad(SLOSH_DEGREES) * sin(t * TAU * 2.0) * (1.0 - t)
+	for entry in slosh:
+		var node: Node3D = entry[0]
+		if not is_instance_valid(node): continue
+		var rock := Basis(entry[3], angle)
+		node.transform = Transform3D(rock, entry[2] - rock * entry[2]) * entry[1]
 
 ## The gun's paint, and whether the respray is done as asked, for a saved game; a half-sprayed
 ## or wrong coat loads unpainted.
@@ -402,8 +654,15 @@ func load_state(data: Dictionary) -> void:
 		gun_colour = gun[0]
 		gun_finish = gun[1]
 		load_gun()
+		snap_knob()
 	if data.get("done", false): paint_as_asked()
 	changed.emit()
+
+## The knob straight to where the loaded finish sits, with no press.
+func snap_knob() -> void:
+	if knob == null: return
+	if knob_motion != null: knob_motion.kill()
+	set_knob_angle(KNOB_TURN if gun_finish == "matte" else 0.0)
 
 ## Fine grain for the droplets: sparse bright specks over a dark field.
 func make_speckle() -> ImageTexture:
@@ -451,6 +710,11 @@ func _exit_tree() -> void:
 		hiss.stop()
 		hiss.stream = null
 	if jingle != null: jingle.stop()
+	if control_audio != null: control_audio.stop()
+	end_slosh()
+	for control in controls.values():
+		for mesh in control.meshes:
+			if is_instance_valid(mesh): mesh.material_overlay = null
 	for surface in surfaces:
 		if is_instance_valid(surface.mesh): surface.mesh.material_override = null
 	surfaces.clear()

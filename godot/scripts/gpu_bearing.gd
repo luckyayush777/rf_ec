@@ -347,7 +347,7 @@ func work_at(hit: Dictionary, delta: float) -> bool:
 
 ## The wipe wraps around the thin shaft, so a stroke cleans every side of the rows it covers.
 func wipe(local: Vector3, delta: float) -> bool:
-	if GameMode.dev(): delta *= debug_wipe_speed
+	delta *= debug_wipe_speed
 	if shaft_clean: return false
 	var row := (SHAFT_LENGTH * 0.5 - local.y) / SHAFT_LENGTH * ROWS
 	var removed := 0.0

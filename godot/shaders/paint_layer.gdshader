@@ -29,20 +29,26 @@ void vertex() {
 
 void fragment() {
 	vec3 p = clamp((paint_position - paint_min) / paint_size, vec3(0.0), vec3(1.0));
-	vec3 n = abs(paint_normal);
+	// The mask face comes from the triangle's own flat normal, as gpu_paint.gd chose it when it
+	// drew the triangle into the mask. The smoothed vertex normal only says which way is out: on
+	// the shroud's rounded rim it leans toward another face, whose part of the mask is unpainted.
+	vec3 facet = cross(dFdx(paint_position), dFdy(paint_position));
+	if (dot(facet, paint_normal) < 0.0) facet = -facet;
+	if (dot(facet, facet) <= 0.0) facet = paint_normal;
+	vec3 n = abs(facet);
 	float face;
 	vec2 q;
 	vec2 w;
 	if (n.x > n.y && n.x > n.z) {
-		face = paint_normal.x < 0.0 ? 1.0 : 0.0;
+		face = facet.x < 0.0 ? 1.0 : 0.0;
 		q = p.zy;
 		w = paint_position.zy;
 	} else if (n.y > n.z) {
-		face = paint_normal.y < 0.0 ? 3.0 : 2.0;
+		face = facet.y < 0.0 ? 3.0 : 2.0;
 		q = p.xz;
 		w = paint_position.xz;
 	} else {
-		face = paint_normal.z < 0.0 ? 5.0 : 4.0;
+		face = facet.z < 0.0 ? 5.0 : 4.0;
 		q = p.xy;
 		w = paint_position.xy;
 	}

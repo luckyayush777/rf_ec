@@ -57,6 +57,12 @@ func click_part(bench: Node3D, part: Node3D) -> void:
 		await process_frame
 func box_of(node: Node3D) -> AABB:
 	return node.global_transform * Contract.bounds_in(node)
+func wait_for(condition: Callable, seconds := 2.0) -> bool:
+	var started := Time.get_ticks_msec()
+	while not condition.call():
+		if Time.get_ticks_msec() - started > seconds * 1000.0: return false
+		await process_frame
+	return true
 
 ## Sweeps the spray over the part in focus from `direction`, a grid of aim points across its
 ## top and middle, as the pointer would at one frame per point.
@@ -150,16 +156,41 @@ func run() -> void:
 		"The spray gun did not stand on its plinth: %s" % gun_box)
 	expect(paint.gun_colour == "red" and paint.gun_finish == "gloss" and Paint.COLOURS.keys() == ["red", "green", "blue", "white", "black"],
 		"The gun did not start on gloss red with red, green, blue, white and black")
+	var cup_rest := cup.transform
+	var knob_rest := knob.transform
+	var knob_middle := knob.global_transform * knob.get_aabb().get_center()
+	expect(bench.picker.targets.any(func(target: Dictionary): return target.node == knob and target.action == "paint_finish" and target.active.call()),
+		"The knob had no forgiving click target on its stand")
 	await click_part(bench, cup)
 	expect(paint.gun_colour == "green" and (band.material_override as StandardMaterial3D).albedo_color.is_equal_approx(Color(Paint.COLOURS.green.color)) and
 		(gun.find_child("ColourLabel", true, false) as Label3D).text == "GREEN", "Clicking the cup did not load green")
 	expect(bench.tools.equipped_tool == "", "Clicking the cup picked the gun up")
+	# The press answers: the paint shake on its own channel, a flash, and the cup sloshing.
+	expect(paint.control_audio.bus == &"SprayGunControls" and paint.control_audio.stream == Paint.COLOUR_SOUND and (paint.control_audio.playing or paint.muted),
+		"Clicking the cup made no paint shake on its channel")
+	await create_timer(0.12).timeout
+	expect(paint.controls.colour.flash > 0.0 and not cup.transform.is_equal_approx(cup_rest), "Clicking the cup did not flash it or slosh it")
+	# Aimed at, the cup glows brightest and the knob glows too, so it is clear where to click.
+	var cup_lit := func(): return paint.aimed_control == "colour" and cup.material_overlay != null and knob.material_overlay != null and paint.controls.colour.glow > paint.controls.finish.glow
+	var lit: bool = await wait_for(cup_lit)
+	expect(lit, "Aiming at the cup did not light the gun's controls: aimed %s, glow %.2f / %.2f" % [
+		paint.aimed_control, paint.controls.colour.glow, paint.controls.finish.glow])
+	await create_timer(Paint.SLOSH_TIME).timeout
+	expect(cup.transform.is_equal_approx(cup_rest), "The cup did not settle back after sloshing")
 	await click_part(bench, knob)
 	expect(paint.gun_finish == "matte" and (gun.find_child("FinishLabel", true, false) as Label3D).text == "MATTE" and
 		is_equal_approx((band.material_override as StandardMaterial3D).roughness, Paint.roughness("matte")), "Clicking the knob did not load matte")
+	expect(paint.control_audio.stream == Paint.FINISH_SOUND and (paint.control_audio.playing or paint.muted), "Clicking the knob made no detent click")
+	await create_timer(0.35).timeout
+	expect(is_equal_approx(paint.knob_angle, Paint.KNOB_TURN) and not knob.transform.is_equal_approx(knob_rest) and
+		(knob.global_transform * knob.get_aabb().get_center()).distance_to(knob_middle) < 0.001, "The knob did not turn a quarter turn to matte, in place")
+	lit = await wait_for(func(): return paint.aimed_control == "finish" and paint.controls.finish.glow > paint.controls.colour.glow)
+	expect(lit, "Aiming at the knob did not light it brightest: aimed %s, glow %.2f / %.2f" % [
+		paint.aimed_control, paint.controls.finish.glow, paint.controls.colour.glow])
 	await capture("respray-gun-matte-green")
 	await click_part(bench, knob)
-	expect(paint.gun_finish == "gloss", "A second knob click did not go back to gloss")
+	await create_timer(0.35).timeout
+	expect(paint.gun_finish == "gloss" and is_zero_approx(paint.knob_angle) and knob.transform.is_equal_approx(knob_rest), "A second knob click did not turn back to gloss")
 	await capture("respray-gun-loaded")
 	# Load the gun with the wrong colour (but the right finish), as an easy slip.
 	var colours: Array = Paint.COLOURS.keys()
@@ -211,6 +242,9 @@ func run() -> void:
 	expect(bench.tools.equipped_tool == "spray-gun" and bench.tools.focus_tool(), "The spray gun could not be taken as a focus tool")
 	await create_timer(0.1).timeout
 	await capture("respray-gun-held")
+	await create_timer(0.4).timeout
+	expect(cup.material_overlay == null and knob.material_overlay == null and not bench.picker.targets.any(func(target: Dictionary): return target.node == knob and target.active.call()),
+		"The gun's controls still glowed or took clicks in hand")
 	# On the card the gun refuses: overspray would coat the board.
 	var view: CanvasLayer = bench.closeup
 	view.show_view("service", bench.gpu)

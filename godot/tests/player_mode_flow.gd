@@ -1,10 +1,12 @@
 extends SceneTree
 ## Player mode (game_mode.gd), what the playtest build ships: a real wallet, and none of the debug
-## menu sections, dev blower, kit-out, repair-speed multipliers, scenarios or FPS readout. In a
-## debug build the Saves section keeps a switch back to developer mode. Scripted runs ignore the
-## remembered mode. `-- --capture` writes the player's starting view (wallet, no FPS readout).
+## menu sections, dev blower, kit-out, scenarios or FPS readout, but the project's tuning from
+## them (repair speeds, light, turf). In a debug build the Saves section keeps a switch back to
+## developer mode. Scripted runs ignore the remembered mode. `-- --capture` writes the player's
+## starting view (wallet, no FPS readout).
 const GameMode = preload("res://scripts/game_mode.gd")
 const RepairJobs = preload("res://scripts/repair_jobs.gd")
+const NeighbourhoodMap = preload("res://scripts/neighbourhood_map.gd")
 const DEBUG_SECTIONS := ["diagnostics", "assembly", "faults", "speeds", "lighting", "map"]
 var failures: Array[String] = []
 func expect(value: bool, message: String) -> void:
@@ -48,10 +50,42 @@ func run() -> void:
 	await process_frame
 	var funds: Control = bench.computer.viewport.find_child("UnlimitedFunds", true, false)
 	expect(funds != null and not funds.visible, "The shop shows players the unlimited funds switch")
-	bench.set_debug_repair_speed("dust", 10.0)
-	expect(bench.cleaning.debug_clear_speed == 1.0, "Repair speed multipliers apply in player mode")
+	# The project's tuning (tuning/) ships: players get it, but cannot change or save over it.
+	hud.repair_speed_settings_path = "res://build/player-tuning-speeds.cfg"
+	hud.light_settings_path = "res://build/player-tuning-light.cfg"
+	hud.map_settings_path = "res://build/player-tuning-map.cfg"
+	var speeds := ConfigFile.new()
+	speeds.set_value("speeds", "scrape", 6.0)
+	speeds.set_value("speeds", "wipe", 3.5)
+	speeds.save(hud.repair_speed_settings_path)
+	var light := ConfigFile.new()
+	light.set_value("lighting", "scene", 0.5)
+	light.save(hud.light_settings_path)
+	var map := ConfigFile.new()
+	map.set_value("turf", "ours", 0.3)
+	map.save(hud.map_settings_path)
+	hud.load_repair_speeds()
+	hud.load_light_level()
+	hud.load_turf_opacity()
+	expect(bench.paste.debug_scrape_speed == 6.0 and bench.paste.debug_wipe_speed == 3.5 and bench.bearing.debug_wipe_speed == 3.5,
+		"Player mode ignored the project's repair speeds")
+	expect(is_equal_approx(bench.day_cycle.light_scale, 0.5), "Player mode ignored the project's light level")
+	expect(is_equal_approx(NeighbourhoodMap.our_alpha, 0.3), "Player mode ignored the project's turf opacity")
+	hud.repair_speed_sliders.scrape.value = 2.0
+	hud.save_repair_speeds()
+	hud.light_slider.value = 1.2
+	var saved_speeds := ConfigFile.new()
+	saved_speeds.load(hud.repair_speed_settings_path)
+	var saved_light := ConfigFile.new()
+	saved_light.load(hud.light_settings_path)
+	expect(bench.paste.debug_scrape_speed == 6.0 and is_equal_approx(bench.day_cycle.light_scale, 0.5) and
+		saved_speeds.get_value("speeds", "scrape") == 6.0 and saved_light.get_value("lighting", "scene") == 0.5,
+		"Players changed or saved over the project's tuning")
+	for path in [hud.repair_speed_settings_path, hud.light_settings_path, hud.map_settings_path]: DirAccess.remove_absolute(path)
+	bench.day_cycle.set_light_scale(bench.day_cycle.DEFAULT_LIGHT)
+	NeighbourhoodMap.our_alpha = NeighbourhoodMap.OUR_TURF.a
 	await capture("player-mode-start")
 	bench.queue_free()
 	await process_frame
-	print("PASS: player mode's wallet, menu, shop page, dev blower, kit-out and repair speeds" if failures.is_empty() else "FAIL: " + str(failures))
+	print("PASS: player mode's wallet, menu, shop page, dev blower, kit-out and shipped tuning" if failures.is_empty() else "FAIL: " + str(failures))
 	quit(0 if failures.is_empty() else 1)

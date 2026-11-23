@@ -80,6 +80,14 @@ const MODEL := "710 2GB low-profile"
 ## Share of requests referred by techs. The opening board's first request is always one, so
 ## the first card arrives tagged with its faults: the soft tutorial.
 const TECH_SHARE := 0.5
+## A new game opens on its first customer (`welcome`): before anything else, someone from the
+## shop's street walks a card with a dusty fan up to the hatch, saying what is wrong, for the
+## blower the shop starts with. It is billed at a fixed price, and a same-day return always
+## tips, so the first card ends with a smile.
+const FIRST_PRICE := 30
+const FIRST_NOTES := ["The fan roars like a hairdryer and it's caked in dust. Can you blow it clean?",
+	"It gets really hot and the fan is full of fluff. Could you blow it out?",
+	"The fan sounds like a jet engine and it's furry with dust. Can you clean it?"]
 const NOTES := ["fix it", "pls fix", "It's broken. Fix it please!", "doesn't work right. fix?",
 	"My son says it's the graphics card. Can you fix it?", "FIX ASAP!!", "Something is off with it. Thanks",
 	"games are bad now. fix pls", "it's acting up, sort it out?"]
@@ -408,6 +416,29 @@ func active() -> Dictionary:
 func bench_full() -> bool:
 	return queue.size() >= MAX_QUEUE
 
+## The first customer's card (FIRST_PRICE): a household's exterior fan clean, needing only the
+## starter blower, at a fixed price that is also the quote.
+func make_first_customer() -> Dictionary:
+	var job := make_job(["dust"], "customer")
+	job.merge({"exterior_clean": true, "glued": [], "first": true, "fixed_price": FIRST_PRICE, "quote": FIRST_PRICE,
+		"complaint": FIRST_NOTES[rng.randi_range(0, FIRST_NOTES.size() - 1)]}, true)
+	return job
+
+## A new game's opening: the first customer is already coming up the garden path with their card,
+## accepted for the player. Only on an empty bench with nothing returned yet.
+func welcome() -> void:
+	if not queue.is_empty() or not ledger.is_empty(): return
+	var job := make_first_customer()
+	job.state = "boxed"
+	job.accepted_at = shop_minutes
+	queue.append(job)
+	send_for(job)
+	# After the refresh, so the room's status line keeps this greeting.
+	changed.emit()
+	var from := home_text(job)
+	notice.emit("Your first customer: %s%s is bringing a card up the garden path. Meet them at the delivery hatch under the window." % [
+		job.customer, " from " + from if from != "" else ""])
+
 ## A steady source of work that needs only the starter blower. Internal surfaces are clean.
 func make_exterior_job() -> Dictionary:
 	var job := make_job(["dust"], "tech")
@@ -440,13 +471,8 @@ func accept(id: int) -> bool:
 		offers[index] = make_exterior_job() if job.get("exterior_clean", false) else make_job()
 		last_refusal = ""
 		var tech := is_tech(job)
-		var regular := regular_text(job)
-		if not tech: roll_person(job)
-		pack(job)
-		# First-person play receives it at the window; legacy fixtures keep the desk drop.
-		# Customers walk their own card up to the hatch; a tech's comes through the trade slot.
+		var regular := send_for(job)
 		var hatch: Node3D = bench.get("delivery_window")
-		if hatch != null: hatch.receive({} if tech else job.person, "" if tech else speech(job.complaint, regular != ""))
 		notice.emit((("Job #%d accepted. %s's card is on its way to the trade slot beside the delivery hatch." if tech else
 			"Job #%d accepted. %s is bringing the card up the path to the delivery hatch under the window.") % [job.id, job.customer]
 			if hatch != null else "Job #%d accepted. %s's card is boxed on the repair desk." % [job.id, job.customer])
@@ -454,6 +480,18 @@ func accept(id: int) -> bool:
 		changed.emit()
 		return true
 	return false
+
+## Sends for an accepted card: a customer's household picks who walks it up to the hatch saying
+## their note, a tech's comes through the trade slot. First-person play receives it at the
+## window; legacy fixtures keep the desk drop. Returns how a regular is greeted ("" otherwise).
+func send_for(job: Dictionary) -> String:
+	var tech := is_tech(job)
+	var regular := regular_text(job)
+	if not tech: roll_person(job)
+	pack(job)
+	var hatch: Node3D = bench.get("delivery_window")
+	if hatch != null: hatch.receive({} if tech else job.person, "" if tech else speech(job.complaint, regular != ""))
+	return regular
 
 ## Packs the card's box: its label and paperwork (the tech's tag or the customer's note). With
 ## `drop` it falls onto its desk spot; a loaded game sets it there at once.
@@ -608,7 +646,7 @@ func return_card() -> Dictionary:
 		if paid: feedback = " ".join(verdict.remarks)
 		joined = techs.record(quality)
 	else:
-		var rating := rate(paid, invoice.dollars, job.quote, days, rng)
+		var rating := rate(paid, invoice.dollars, job.quote, days, rng, job.get("first", false))
 		stars = rating.stars
 		tip = rating.tip
 		if paid: feedback = ("Looks brilliant! " if is_respray(job) else "Works perfectly! ") + " ".join(rating.remarks)
@@ -648,6 +686,7 @@ func return_card() -> Dictionary:
 		var referral := make_job([], "tech")
 		refer(referral, tech)
 		offers.append(referral)
+	if job.get("first", false) and paid: message += next_step()
 	last_result.opened = opened
 	last_result.joined = joined.map(func(tech): return TechReputation.title(tech))
 	# After the refresh, so the room's status line keeps this news rather than its idle hint.
@@ -655,6 +694,16 @@ func return_card() -> Dictionary:
 	notice.emit(message)
 	returned.emit(last_result)
 	return last_result
+
+## Once the first customer has paid, where to go next: the board's respray, the cheapest new
+## work to kit out for, and what it still needs from the shop.
+func next_step() -> String:
+	for offer in offers:
+		if not is_respray(offer): continue
+		var missing := missing_equipment(offer)
+		return " First job done! Next on the job board: %s wants a respray%s." % [offer.customer,
+			"" if missing.is_empty() else "; the PC shop (F4) sells the %s" % " and ".join(missing).to_lower()]
+	return " First job done! The job board on the shop computer has more work."
 
 ## Ka-ching for the money; with a tip, the little motif follows as the register rings out.
 func play_payment(tipped: bool) -> void:
@@ -682,12 +731,16 @@ static func billed_minutes(minutes: float) -> int:
 	return maxi(1, ceili(minutes / BILL_INCREMENT - 0.0001)) * BILL_INCREMENT
 
 ## A customer's itemised bill so far: diagnosis (none for a respray), labour at the current rate
-## and the bill of materials. Lines and totals in cents; the customer pays whole dollars.
+## and the bill of materials; a fixed-price job (the first customer's) bills its price instead of
+## diagnosis and labour. Lines and totals in cents; the customer pays whole dollars.
 func bill(job: Dictionary) -> Dictionary:
 	var lines: Array[Dictionary] = []
-	if not is_respray(job): lines.append({"label": "Diagnosis", "cents": DIAGNOSIS_FEE * 100})
-	var minutes := billed_minutes(labor_minutes(job))
-	lines.append({"label": "Labour %s @ $%d/h" % [duration_text(minutes), labor_rate], "cents": minutes * labor_rate * 100 / 60})
+	if job.has("fixed_price"):
+		lines.append({"label": "Exterior fan clean, fixed price", "cents": int(job.fixed_price) * 100})
+	else:
+		if not is_respray(job): lines.append({"label": "Diagnosis", "cents": DIAGNOSIS_FEE * 100})
+		var minutes := billed_minutes(labor_minutes(job))
+		lines.append({"label": "Labour %s @ $%d/h" % [duration_text(minutes), labor_rate], "cents": minutes * labor_rate * 100 / 60})
 	for line in job.bom.lines():
 		lines.append({"label": "%s, %s" % [line.name, Materials.amount_text(line)], "cents": line.cents})
 	var total := 0
@@ -707,15 +760,15 @@ static func price_penalty(bill_dollars: int, quote: int) -> int:
 ## A customer's satisfaction out of 5: their price satisfaction plus their time satisfaction.
 ## Each full 10% billed over the quote costs one; each shop day past EXPECTED_DAYS costs one.
 ## A same-day return either earns a tip or raises satisfaction by one or two (rolled with
-## `luck`). A card that is still broken gets one and no tip.
-static func rate(fixed: bool, bill_dollars: int, quote: int, days: int, luck: RandomNumberGenerator) -> Dictionary:
+## `luck`; always a tip with `sure_tip`). A card that is still broken gets one and no tip.
+static func rate(fixed: bool, bill_dollars: int, quote: int, days: int, luck: RandomNumberGenerator, sure_tip := false) -> Dictionary:
 	if not fixed: return {"stars": 1, "tip": 0, "bonus": 0, "price_penalty": 0, "late_days": 0, "remarks": []}
 	var pricey := price_penalty(bill_dollars, quote)
 	var late := maxi(0, days - EXPECTED_DAYS)
 	var tip := 0
 	var bonus := 0
 	if days <= 0:
-		if luck.randf() < SAME_DAY_TIP_CHANCE: tip = maxi(MIN_TIP, roundi(bill_dollars * luck.randf_range(TIP_SHARE.x, TIP_SHARE.y)))
+		if sure_tip or luck.randf() < SAME_DAY_TIP_CHANCE: tip = maxi(MIN_TIP, roundi(bill_dollars * luck.randf_range(TIP_SHARE.x, TIP_SHARE.y)))
 		else: bonus = luck.randi_range(1, 2)
 	var remarks: Array[String] = []
 	remarks.append("Same day! Here's a little extra." if tip > 0 else "Same day! Brilliant." if days <= 0 else

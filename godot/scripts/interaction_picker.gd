@@ -43,6 +43,8 @@ func hit_at(screen: Vector2) -> Dictionary:
 	for target in targets:
 		var node: Node3D = target.node
 		if not node.is_visible_in_tree(): continue
+		# A target may take clicks only some of the time (the spray gun's knob, out of hand).
+		if target.has("active") and not target.active.call(): continue
 		if target.action == "screw_hole" and not is_removed.call(target.id): continue
 		if target.action == "screw_hole" and node.global_basis.y.normalized().dot(-direction) < 0.15: continue
 		if target.action == "screw" and not is_removed.call(target.id) and node.global_basis.y.normalized().dot(-direction) < 0.15: continue
