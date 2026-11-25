@@ -866,7 +866,7 @@ func update_reticle(hit: Dictionary, tools: Node, inspection: Node, service: Nod
 		"test_board": prompt = "[E] connect / remove GPU"
 		"monitor_power": prompt = "[E] monitor power"
 		"toolbox": prompt = "[E] unroll tool bag"
-		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen": prompt = "[E] pick up " + action.replace("-", " ")
+		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen", "electric-screwdriver", "screw-plate": prompt = "[E] pick up " + action.replace("-", " ")
 		# Its glowing cup and knob load it (gpu_paint.gd lights them while it is aimed at).
 		"spray-gun": prompt = "[E] pick up spray gun   ·   glowing cup: colour   ·   back knob: finish"
 		"paint_colour": prompt = "[E] next paint colour"
@@ -946,7 +946,7 @@ func refresh(held: bool, moving: bool, tools: Node, service: Node, cleaning: Nod
 	cable_button.disabled = busy or station.installed or tools.equipped_tool != ""
 	# A held refit button stays enabled until release so it still emits button_up.
 	refit_button.visible = not service.removed.is_empty() or refit_button.button_pressed
-	refit_button.disabled = station.installed or (busy and service.active_screw == "") or tools.equipped_tool != "screwdriver"
+	refit_button.disabled = station.installed or (busy and service.active_screw == "") or not tools.driver_equipped()
 	fan_button.text = "Pick up fan" if "fan-assembly" in service.removed else "Lift fan"
 	cooler_button.text = "Pick up heatsink" if "cooler-assembly" in service.removed else "Lift heatsink"
 	fan_button.disabled = busy or station.installed or service.held_part != "" or tools.equipped_tool != ""

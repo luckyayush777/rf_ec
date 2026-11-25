@@ -36,7 +36,8 @@ func run() -> void:
 	expect(root.gui_get_focus_owner() is Button, "Tool menu did not focus a keyboard-accessible button")
 	await create_timer(0.25).timeout
 	expect(bench.tools.toolbox.opening > 0 and bench.tools.toolbox.opening < 1, "Bag did not visibly unroll over time")
-	var pocket: Node3D = bench.tools.toolbox.strips[3]
+	# The screwdriver's pocket is the first, on the third canvas strip (tool_roll.gd).
+	var pocket: Node3D = bench.tools.toolbox.strips[2]
 	expect(absf(bench.tools.screwdriver.position.x - pocket.position.x) < 0.01, "Revealed tool drifted away from its rolling pocket")
 	await capture("toolbox-unrolling")
 	await create_timer(0.4).timeout

@@ -94,8 +94,10 @@ func run() -> void:
 		for index in range(surface.coverage.size()):
 			if surface.coverage[index] != 0: covered += 1
 			if surface.data[index] != 0: dusty += 1
-		expect(covered > 0 and absf(float(dusty) / maxf(covered, 1) - dust.DUST_COVERAGE) < 0.04,
-			"Initial dust coverage is not near %d%% on %s" % [roundi(dust.DUST_COVERAGE * 100), surface.name])
+		# The heatsink (cooler assembly) carries half the others' cover.
+		var share: float = dust.coverage_for(surface.owner)
+		expect(covered > 0 and absf(float(dusty) / maxf(covered, 1) - share) < 0.04,
+			"Initial dust coverage is not near %d%% on %s" % [roundi(share * 100), surface.name])
 	expect(not board_surface.is_empty(), "PCB front dust surface missing")
 	if not board_surface.is_empty():
 		var first_rng := RandomNumberGenerator.new()

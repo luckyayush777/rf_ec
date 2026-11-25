@@ -20,6 +20,8 @@ const PART_NAMES := {"fan-assembly": "Fan", "cooler-assembly": "Heatsink"}
 ## What the mouse does with each tool in the right hand.
 const TOOL_USE := {
 	"screwdriver": "[Click] board or screw: focus",
+	"electric-screwdriver": "[Click] board or screw: focus (3x speed)",
+	"screw-plate": "[Click] GPU, then fan shroud: all 4 screws",
 	"air-blower": "[Hold LMB] blow   [Click] part: focus",
 	"dev-blower": "[Hold LMB] blow   [Click] part: focus",
 	"thermal-camera": "[Hold RMB] thermal view",

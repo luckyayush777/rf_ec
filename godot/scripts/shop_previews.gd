@@ -14,6 +14,8 @@ const TURN_SPEED := 0.8
 const TOOL_SCENES := {
 	"air-blower": "res://scenes/air_blower.tscn",
 	"screwdriver": "res://scenes/screwdriver.tscn",
+	"electric-screwdriver": "res://scenes/electric_screwdriver.tscn",
+	"screw-plate": "res://scenes/screw_plate.tscn",
 	"spudger": "res://scenes/spudger.tscn",
 	"ipa-wipe": "res://scenes/ipa_wipe.tscn",
 	"paste-syringe": "res://scenes/paste_syringe.tscn",

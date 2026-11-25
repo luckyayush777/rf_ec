@@ -272,9 +272,18 @@ func run() -> void:
 	var half: float = paint.progress()
 	expect(half > 0.2 and half < paint.DONE_AT and not paint.finished, "One pass from above coated %.2f of the shroud" % half)
 	expect(bench.cleaning.puffs.visible, "Spraying raised no paint mist")
-	await process_frame
+	# In hand, the gun turns its nozzle onto the pointer and sprays a cone of its paint at it.
+	view.surface.warp_mouse(view.surface.size * Vector2(0.45, 0.45))
+	await create_timer(0.2).timeout
+	var gun_view: Node3D = view.spray_gun_view
+	var nozzle: Vector3 = gun_view.gun.global_transform * gun_view.TIP
+	expect(gun_view.visible and gun_view.cone.visible and gun_view.droplets.emitting and view.camera.is_position_in_frustum(nozzle) and
+		gun_view.gun.global_basis.x.normalized().dot((gun_view.aim_point - nozzle).normalized()) > 0.99,
+		"The gun in the focus view did not point its spray at the pointer")
 	await capture("respray-first-pass")
 	left_button(view, false)
+	await create_timer(0.3).timeout
+	expect(gun_view.visible and not gun_view.cone.visible and not gun_view.droplets.emitting, "The spray kept coming after the trigger was released")
 	# A wet coat cannot be switched: the gun has to finish it first.
 	colour_button.pressed.emit()
 	left_button(view, true)
@@ -307,6 +316,7 @@ func run() -> void:
 	await capture("respray-done-focus")
 	left_button(view, false)
 	view.close()
+	expect(not gun_view.visible, "The gun stayed in the closed focus view")
 	await bench.tools.return_tool()
 	expect(bench.tools.tool_location("spray-gun") == "stand" and not colour_button.is_visible_in_tree(), "The spray gun did not go back to its stand")
 	bench.debug_reassemble_gpu()

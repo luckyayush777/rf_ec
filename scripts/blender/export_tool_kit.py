@@ -4,7 +4,7 @@ import bpy
 from mathutils import Matrix
 
 ROOT=Path(__file__).resolve().parents[2]
-names=['AirBlower','DevBlower','Spudger','IpaWipe','PasteSyringe','FanOiler','Loupe','ThermalCamera','WorkTools']
+names=['AirBlower','DevBlower','Spudger','IpaWipe','PasteSyringe','FanOiler','Loupe','ThermalCamera','WorkTools','ElectricScrewdriver','ScrewPlate']
 roots=[bpy.data.objects[name] for name in names]
 poses={root:root.matrix_world.copy() for root in roots}
 hidden={obj:obj.hide_render for root in roots for obj in [root,*root.children_recursive]}

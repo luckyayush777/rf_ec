@@ -543,7 +543,7 @@ func unbox() -> void:
 	changed.emit()
 	await box.open()
 	bench.gpu_style.apply_brand(job.brand)
-	apply_faults(job.faults, job.get("exterior_clean", false), job.get("glued", []), job.get("paint", ""), job.get("finish", "gloss"))
+	apply_faults(job.faults, job.get("exterior_clean", false), job.get("glued", []), job.get("paint", ""), job.get("finish", "gloss"), dusty_parts(job))
 	var gpu: Node3D = bench.gpu
 	var home: Transform3D = gpu.get_parent().global_transform * bench.inspection.home
 	var bounds: AABB = home * preload("res://scripts/asset_contract.gd").bounds_in(gpu)
@@ -567,13 +567,22 @@ func unbox() -> void:
 		if is_tech(job) else "%s's note says: \"%s\"" % [job.customer, job.complaint]))
 	changed.emit()
 
+## Which of the card's parts its dust fault coats (gpu_cleaning.gd `pick_dusty`): picked when it is
+## first unboxed and kept on the job, so a loaded game dusts the same parts. Empty for a card
+## without dust or an exterior clean.
+func dusty_parts(job: Dictionary) -> Array:
+	if "dust" not in job.faults or job.get("exterior_clean", false): return []
+	if not job.has("dusty"): job.dusty = bench.cleaning.pick_dusty()
+	return job.dusty
+
 ## Lays out the card's faults; everything not rolled starts healthy. `glued` lists the screws a
 ## megacorp sealed under glue; `paint` and `finish` are what a respray asked for (else the shroud
-## keeps its brand plastic). The brand must already be applied.
-func apply_faults(faults: Array, exterior_only := false, glued: Array = [], paint := "", finish := "gloss") -> void:
+## keeps its brand plastic); `dusty` the parts a dust fault coats (every part when empty). The
+## brand must already be applied.
+func apply_faults(faults: Array, exterior_only := false, glued: Array = [], paint := "", finish := "gloss", dusty: Array = []) -> void:
 	bench.glue.set_sealed(glued)
 	bench.paint.set_job(paint, finish)
-	bench.cleaning.reset_dust("dust" in faults, exterior_only)
+	bench.cleaning.reset_dust("dust" in faults, exterior_only, dusty)
 	if "paste" in faults: bench.paste.reset_dried()
 	else: bench.paste.set_fresh()
 	if "bearing" in faults: bench.bearing.set_dry()

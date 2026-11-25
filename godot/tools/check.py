@@ -14,7 +14,7 @@ DEFAULT_GODOT = ROOT.parent / 'godot/Godot_v4.7.2-stable_win64_console.exe'
 SUITES = {
     'smoke': ['smoke'],  # Smoke already invokes service_flow.
     'menu': ['audio_mix_flow', 'repair_speed_flow', 'repair_status_flow'],
-    'tools': ['tool_art_flow', 'scale_toolbox_flow', 'tool_hotkey_flow'],
+    'tools': ['tool_art_flow', 'scale_toolbox_flow', 'tool_hotkey_flow', 'power_tools_flow'],
     'focus': ['closeup_flow', 'part_focus_flow', 'tool_inspection_flow'],
     'paste': ['repaste_flow', 'repair_speed_flow'],
     'dust': ['air_blower_flow', 'smoke'],

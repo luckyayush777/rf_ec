@@ -43,6 +43,13 @@ var tool_dir := Vector3.ZERO
 var tool_press := 0.0
 ## Colour and finish buttons for the spray gun in hand.
 var paint_buttons: Array[Button] = []
+## The spray gun in hand, aimed at the pointer and spraying its cone of paint (spray_gun_at_work.gd).
+var spray_gun_view: Node3D
+## The magnetic screw plate at work on the fan (gpu_service.gd `stick_plate`): it drops onto the
+## shroud, spins its four bits and rides up with the screws.
+var plate_view: Node3D
+## How high above its seat the plate starts its drop onto the shroud (card units).
+const PLATE_DROP := 1.2
 
 func configure(owner_bench: Node3D) -> void:
 	bench = owner_bench
@@ -131,7 +138,8 @@ func configure(owner_bench: Node3D) -> void:
 	puff_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	stage.add_child(puff_view)
 	build_work_tools()
-	for item in [["Flip part", "flip"], ["Return tool", "return"], ["Screwdriver", "screwdriver"], ["Air blower", "air-blower"], ["Dev blower", "dev-blower"],
+	for item in [["Flip part", "flip"], ["Return tool", "return"], ["Screwdriver", "screwdriver"], ["Electric screwdriver", "electric-screwdriver"], ["Screw plate", "screw-plate"],
+			["Air blower", "air-blower"], ["Dev blower", "dev-blower"],
 			["Spudger", "spudger"], ["IPA wipe", "ipa-wipe"], ["Paste syringe", "paste-syringe"], ["Fan oiler", "fan-oiler"],
 			["Loupe", "loupe"], ["Thermal camera (stand)", "thermal-camera"], ["Heat gun (stand)", "heat-gun"], ["Suction pen", "suction-pen"],
 			["Spray gun (stand)", "spray-gun"], ["Empty hands", ""], ["Close / Esc", "close"]]:
@@ -233,6 +241,14 @@ func build_work_tools() -> void:
 	pad.hide()
 	work_tools["ipa-wipe"] = pad
 	shapes.free()
+	spray_gun_view = preload("res://scripts/spray_gun_at_work.gd").new()
+	stage.add_child(spray_gun_view)
+	plate_view = preload("res://scenes/screw_plate.tscn").instantiate()
+	plate_view.name = "ScrewPlateAtWork"
+	for node in plate_view.find_children("*", "GeometryInstance3D", true, false):
+		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	plate_view.hide()
+	stage.add_child(plate_view)
 
 ## Rides the equipped paste tool on the face under the pointer, aimed along the stroke.
 func place_work_tool(delta: float) -> void:
@@ -465,6 +481,9 @@ func view_input(event: InputEvent) -> void:
 					if bench.glue.sealed.is_empty(): status.text = "There is no glue on this card."
 				elif mode == "service" and bench.tools.equipped_tool in bench.tools.PAINT_TOOLS:
 					bench.paint.begin(subject)
+				elif mode == "service" and bench.tools.equipped_tool in bench.tools.PLATE_TOOLS:
+					if on_fan(hit): bench.service.stick_plate()
+					else: status.text = "Click the fan shroud to stick the screw plate on."
 				elif mode == "service" and bench.tools.equipped_tool in bench.tools.SURFACE_TOOLS:
 					bench.paste.begin()
 					bench.bearing.begin()
@@ -570,6 +589,40 @@ func paint_under_pointer(delta: float) -> void:
 	if hit.is_empty() or not contains_subject(hit.mesh): return
 	bench.paint.spray_at(hit, (hit.point - camera.global_position).normalized(), delta, subject)
 
+## A click on the fan assembly (on the card) or one of its screws.
+func on_fan(hit: Dictionary) -> bool:
+	var fan: Node3D = bench.asset_contract.objects.get("fan-assembly")
+	var node: Node = hit.get("mesh", hit.get("target"))
+	if hit.get("target") is Node and String(hit.target.get_meta("part_id", "")) in bench.service.fan_screws: return true
+	return fan != null and node != null and (node == fan or fan.is_ancestor_of(node))
+
+## The plate drops onto its seat over the fan's screws, its bits spin, and it rides up as they
+## back out; it shows only while it works.
+func show_plate() -> void:
+	var service: Node = bench.service
+	plate_view.visible = mode == "service" and service.plate_progress >= 0.0
+	if not plate_view.visible: return
+	var settle := clampf(service.plate_progress / service.PLATE_SEAT, 0.0, 1.0)
+	var turn: float = service.plate_turn()
+	var lift := PLATE_DROP * pow(1.0 - settle, 2.0) + 0.34 * turn
+	plate_view.global_transform = service.plate_seat() * Transform3D(Basis.IDENTITY, Vector3.UP * lift)
+	for index in range(1, 5):
+		for part in ["Bit%d" % index, "Tip%d" % index]:
+			var node := plate_view.get_node_or_null(part) as Node3D
+			if node != null: node.rotation.y = TAU * 3 * turn
+
+## The gun in hand turns its nozzle onto the shroud under the pointer (or the view beyond it),
+## spraying its cone while LMB is held.
+func hold_spray_gun(delta: float) -> void:
+	if mode != "service" or bench.tools.equipped_tool not in bench.tools.PAINT_TOOLS:
+		spray_gun_view.stow()
+		return
+	var reach := camera.global_position.distance_to(center)
+	var hit: Dictionary = pick.surface_hit_at(cleaning_pointer, true) if Rect2(Vector2.ZERO, surface.size).has_point(cleaning_pointer) else {}
+	var target: Vector3 = hit.point if not hit.is_empty() and contains_subject(hit.mesh) else \
+		camera.project_ray_origin(cleaning_pointer) + camera.project_ray_normal(cleaning_pointer) * reach
+	spray_gun_view.hold(camera, target, reach, bench.paint.spraying, bench.paint, delta)
+
 func paste_progress() -> float:
 	var part := bearing_face()
 	if part != "": return bench.bearing.progress(part)
@@ -592,6 +645,8 @@ func close() -> void:
 	bench.cancel_press()
 	mode = ""
 	rotating = false
+	spray_gun_view.stow()
+	plate_view.hide()
 	overlay.hide()
 	bench.hud.visible = hud_was_visible
 	bench.camera_rig.set_captured(was_captured)
@@ -614,6 +669,8 @@ func _process(delta: float) -> void:
 	bearing_under_pointer(delta)
 	glue_under_pointer(delta)
 	paint_under_pointer(delta)
+	hold_spray_gun(delta)
+	show_plate()
 	var gun_in_hand: bool = mode == "service" and bench.tools.equipped_tool in bench.tools.PAINT_TOOLS
 	for button in paint_buttons:
 		button.visible = gun_in_hand
@@ -631,4 +688,4 @@ func _process(delta: float) -> void:
 		(lens.get_node("Magnification") as Label).text = "%d×" % maxi(1, roundi(2.0 / zoom))
 	elif zoom < VIEW_ZOOM:
 		zoom = VIEW_ZOOM
-	progress.value = subject_cleaning_progress() * 100 if bench.tools.blower_equipped() else paste_progress() * 100 if bench.tools.equipped_tool in bench.tools.SURFACE_TOOLS else bench.glue.progress() * 100 if bench.tools.equipped_tool in bench.tools.GLUE_TOOLS else bench.paint.progress() * 100 if bench.tools.equipped_tool in bench.tools.PAINT_TOOLS else bench.service.turns[selected_screw].progress * 100 if bench.service.turns.has(selected_screw) else 0
+	progress.value = subject_cleaning_progress() * 100 if bench.tools.blower_equipped() else paste_progress() * 100 if bench.tools.equipped_tool in bench.tools.SURFACE_TOOLS else bench.glue.progress() * 100 if bench.tools.equipped_tool in bench.tools.GLUE_TOOLS else bench.paint.progress() * 100 if bench.tools.equipped_tool in bench.tools.PAINT_TOOLS else bench.service.plate_turn() * 100 if bench.tools.equipped_tool in bench.tools.PLATE_TOOLS else bench.service.turns[selected_screw].progress * 100 if bench.service.turns.has(selected_screw) else 0

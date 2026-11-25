@@ -2,7 +2,8 @@ extends SceneTree
 ## Bake rounded geometry into native scenes; retain labels and the thermal LCD's native UV quad.
 const SCENES := {"AirBlower": "air_blower", "DevBlower": "dev_blower", "Spudger": "spudger",
 	"IpaWipe": "ipa_wipe", "PasteSyringe": "paste_syringe", "FanOiler": "fan_oiler",
-	"Loupe": "loupe", "ThermalCamera": "thermal_camera", "WorkTools": "work_tool_shapes"}
+	"Loupe": "loupe", "ThermalCamera": "thermal_camera", "WorkTools": "work_tool_shapes",
+	"ElectricScrewdriver": "electric_screwdriver", "ScrewPlate": "screw_plate"}
 func _initialize() -> void:
 	var imported: Node3D = load("res://assets/tool-kit.glb").instantiate()
 	var bag: Node3D = load("res://scenes/toolbox.tscn").instantiate()

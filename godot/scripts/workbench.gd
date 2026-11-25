@@ -545,7 +545,8 @@ func refresh_ui() -> void:
 			"Part in left hand. E on the mat places it and keeps your tool; R opens focus, T the tool bag. RMB rotates and F flips." if inspection.held or service.held_part != "" else
 			"Thermal camera: hold RMB to scan visible surfaces. Q returns it to the stand." if tools.equipped_tool == "thermal-camera" else
 			"E picks up a part with the blower equipped. Click a part to rotate and clean it in focus." if tools.blower_equipped() else
-			"Click the board or a screw to work in focus. E picks up a part with the screwdriver equipped." if tools.equipped_tool == "screwdriver" else
+			"Click the board or a screw to work in focus. E picks up a part with the %s equipped." % tools.NAMES[tools.equipped_tool] if tools.driver_equipped() else
+			"Click the GPU for a close-up, then click the fan shroud to stick the screw plate on: all four fan screws come out. Q returns it to the tool roll." if tools.equipped_tool == "screw-plate" else
 			"Click the GPU or the detached heatsink to scrape old paste in focus." if tools.equipped_tool == "spudger" else
 			"Click the scraped die, heatsink base or detached fan to wipe in focus." if tools.equipped_tool == "ipa-wipe" else
 			"Click the detached fan, pull its rotor, then hold on the bearing to oil it." if tools.equipped_tool == "fan-oiler" else
@@ -563,7 +564,7 @@ func refresh_ui() -> void:
 		"Moving GPU between benches..." if testing_station.moving else
 		"GPU on test board. Press the monitor power button to run the racing test, or remove the card to service it." if testing_station.installed else
 		"Hold and sweep over dusty surfaces with the %s. Return it before servicing parts." % tools.NAMES[tools.equipped_tool] if tools.blower_equipped() else
-		"Hold a screw to turn it. Release to pause. Return the screwdriver before handling the cable." if tools.equipped_tool == "screwdriver" else
+		"Hold a screw to turn it. Release to pause. Return the %s before handling the cable." % tools.NAMES[tools.equipped_tool] if tools.driver_equipped() else
 		"Drag to rotate the assembly. Click a clear table spot to place it, or use Refit." if service.held_part != "" else
 		"Drag to rotate. Click the fan cable to unplug/reconnect. Escape sets the GPU down." if inspection.held else
 		"Click the GPU to inspect. Open the toolbox to get the screwdriver.")
@@ -669,7 +670,7 @@ func activate(screen_position: Vector2, pickup_with_tool: bool = false) -> void:
 		"sealed_box": hud.set_status("The thermal camera is still sealed in its box. It stays packed for now.")
 		"monitor_power": test_monitor.toggle_power()
 		"test_board": toggle_test_gpu()
-		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen", "spray-gun": tools.grab(hit.action)
+		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen", "spray-gun", "electric-screwdriver", "screw-plate": tools.grab(hit.action)
 		# The spray gun on its stand is loaded by clicking it: the cup for colour, the knob for finish.
 		"paint_colour": paint.cycle_colour()
 		"paint_finish": paint.toggle_finish()
@@ -1110,7 +1111,7 @@ func open_service_view(hit: Dictionary) -> bool:
 	var part := service_subject(target)
 	if part == null: return false
 	closeup.show_view("service", part)
-	if hit.get("action") == "screw_hole" and tools.equipped_tool == "screwdriver":
+	if hit.get("action") == "screw_hole" and tools.driver_equipped():
 		service.begin_screw(target.get_meta("part_id"))
 		service.end_screw()
 		closeup.sync_proxies()

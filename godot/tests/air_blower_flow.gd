@@ -57,6 +57,20 @@ func run() -> void:
 		var material: ShaderMaterial = surface.mesh.material_overlay
 		expect(material.get_shader_parameter("dust_noise") != null, "Dust overlay has no clump noise: " + surface.name)
 	expect(film > 0 and felt > 0, "Dust has no thickness range from film to felt")
+	# The heatsink carries half the dust cover of the board and fan.
+	var shares := {}
+	for owner in dust.PARTS:
+		var covered := 0
+		var dusty := 0
+		for surface in dust.surfaces:
+			if surface.owner != owner: continue
+			for index in range(surface.coverage.size()):
+				if surface.coverage[index] == 0: continue
+				covered += 1
+				if surface.data[index] > 0: dusty += 1
+		shares[owner] = float(dusty) / maxf(covered, 1.0)
+	expect(absf(shares["cooler-assembly"] - dust.DUST_COVERAGE * dust.HEATSINK_SHARE) < 0.05 and absf(shares.board - dust.DUST_COVERAGE) < 0.05,
+		"The heatsink's dust cover was not half the others': %s" % [shares])
 	# The shop blower comes from the tool bag like any other tool.
 	bench.open_tool_menu(true)
 	await settle(bench)

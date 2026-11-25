@@ -15,6 +15,12 @@ const WIDTH := TILE * 3
 const HEIGHT := TILE * 2
 ## Dust is a near-continuous haze with a few bare gaps, not separate blotches.
 const DUST_COVERAGE := 0.85
+## The card's three cleanable parts. A dusty card's dust lies on DUSTY_PARTS of them, picked per
+## card (`pick_dusty`); the heatsink (cooler assembly) carries HEATSINK_SHARE of the others'
+## coverage.
+const PARTS := ["board", "fan-assembly", "cooler-assembly"]
+const DUSTY_PARTS := 2
+const HEATSINK_SHARE := 0.5
 const FILM := 40
 const FELT := 245
 ## World size of the settled clumps the mask is built from, whatever the part's size.
@@ -124,7 +130,7 @@ func configure(card: Node3D, scene_picker: RefCounted, workbench_tools: Node) ->
 		for axes in AXES:
 			weights.append(size[axes[0]] * size[axes[1]] / float((TILE - 2) * (TILE - 2)))
 			texels.append((axis_scale[axes[0]] * size[axes[0]] + axis_scale[axes[1]] * size[axes[1]]) * 0.5 / float(TILE - 2))
-		var data := make_dust_mask(coverage, rng, affinity, texels)
+		var data := make_dust_mask(coverage, rng, affinity, texels, coverage_for(owner))
 		# Faces with any mask pixels; the air blower's spread skips the rest.
 		var faces: Array[int] = []
 		for face in range(6):
@@ -213,9 +219,13 @@ func set_highlight(value: bool) -> void:
 func toggle_highlight() -> void:
 	set_highlight(not highlighted)
 
-## Picks the dustiest DUST_COVERAGE of each face: where air and gravity deposit it (affinity)
+## The share of a part's faces its dust covers: the heatsink carries half.
+static func coverage_for(owner: String) -> float:
+	return DUST_COVERAGE * (HEATSINK_SHARE if owner == "cooler-assembly" else 1.0)
+
+## Picks the dustiest `share` of each face: where air and gravity deposit it (affinity)
 ## times clumpy noise. Thickness grows toward each patch's heaviest spot.
-func make_dust_mask(coverage: PackedByteArray, rng: RandomNumberGenerator, affinity := PackedFloat32Array(), texels: Array[float] = []) -> PackedByteArray:
+func make_dust_mask(coverage: PackedByteArray, rng: RandomNumberGenerator, affinity := PackedFloat32Array(), texels: Array[float] = [], share := DUST_COVERAGE) -> PackedByteArray:
 	var data := PackedByteArray()
 	data.resize(WIDTH * HEIGHT)
 	var noise := FastNoiseLite.new()
@@ -250,7 +260,7 @@ func make_dust_mask(coverage: PackedByteArray, rng: RandomNumberGenerator, affin
 			loads[i] = smoothstep(0.75, 1.5, weight) * (0.55 + 0.45 * clump)
 		var ranked := scores.duplicate()
 		ranked.sort()
-		var keep := roundi(indices.size() * DUST_COVERAGE)
+		var keep := roundi(indices.size() * share)
 		if keep == 0: continue
 		var threshold: float = ranked[indices.size() - keep]
 		var span := maxf(ranked[indices.size() - 1] - threshold, 0.0001)
@@ -269,9 +279,21 @@ func mask_mass(data: PackedByteArray, weights: Array[float]) -> float:
 		mass += data[index] * weights[face]
 	return mass
 
-## A new card on the bench: lay a fresh randomized coat of dust, or start it clean. A clean
-## card counts every part as done without the jingle.
-func reset_dust(dusty: bool, exterior_only: bool = false) -> void:
+## Which DUSTY_PARTS of the card's PARTS a new dust fault coats, in PARTS order.
+func pick_dusty() -> Array:
+	var order: Array = PARTS.duplicate()
+	for index in range(order.size() - 1, 0, -1):
+		var other := dust_rng.randi_range(0, index)
+		var swap = order[index]
+		order[index] = order[other]
+		order[other] = swap
+	var chosen := order.slice(0, DUSTY_PARTS)
+	return PARTS.filter(func(part): return part in chosen)
+
+## A new card on the bench: lay a fresh randomized coat of dust on `parts` (every part when
+## empty; only the fan's exterior with `exterior_only`), or start it clean. Parts left clean count
+## as done without the jingle.
+func reset_dust(dusty: bool, exterior_only: bool = false, parts: Array = []) -> void:
 	end()
 	set_highlight(false)
 	celebrated = false
@@ -279,22 +301,20 @@ func reset_dust(dusty: bool, exterior_only: bool = false) -> void:
 	completed_count = 0
 	blower_elapsed = -1.0
 	auto_highlight_shown = false
+	var coated: Array = ["fan-assembly"] if exterior_only else parts if not parts.is_empty() else PARTS
+	if not dusty: coated = []
 	for surface in surfaces:
-		var dirty: bool = dusty and (not exterior_only or surface.owner == "fan-assembly")
-		var data: PackedByteArray = make_dust_mask(surface.coverage, dust_rng, surface.affinity, surface.texels) if dirty else PackedByteArray()
+		var dirty: bool = surface.owner in coated
+		var data: PackedByteArray = make_dust_mask(surface.coverage, dust_rng, surface.affinity, surface.texels, coverage_for(surface.owner)) if dirty else PackedByteArray()
 		if not dirty: data.resize(WIDTH * HEIGHT)
 		surface.data = data
 		if dirty: surface.mass = mask_mass(data, surface.weights)
 		surface.remaining = surface.mass if dirty else 0.0
 		surface.texture.update(Image.create_from_data(WIDTH, HEIGHT, false, Image.FORMAT_L8, data))
-	if not dusty:
-		for owner in ["board", "fan-assembly", "cooler-assembly"]: completed_parts[owner] = true
-		completed_count = 3
-		celebrated = true
-	elif exterior_only:
-		completed_parts["board"] = true
-		completed_parts["cooler-assembly"] = true
-		completed_count = 2
+	for owner in PARTS:
+		if owner not in coated: completed_parts[owner] = true
+	completed_count = completed_parts.size()
+	celebrated = completed_parts.size() == PARTS.size()
 	changed.emit()
 
 ## Seamless clump/fibre noise shared by every dust overlay.

@@ -13,8 +13,13 @@ const VIEW_TOOLS := ["loupe"]
 const GLUE_TOOLS := ["heat-gun", "suction-pen"]
 ## A customer's respray in focus (gpu_paint.gd).
 const PAINT_TOOLS := ["spray-gun"]
+## Screw drivers, one screw at a time (gpu_service.gd `DRIVERS`): the hand screwdriver and the
+## faster electric one.
+const SCREWDRIVERS := ["screwdriver", "electric-screwdriver"]
+## The magnetic screw plate: stuck on the fan shroud in focus, it takes all four fan screws out.
+const PLATE_TOOLS := ["screw-plate"]
 const TOOLS := ["screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe",
-	"heat-gun", "suction-pen", "spray-gun"]
+	"heat-gun", "suction-pen", "spray-gun", "electric-screwdriver", "screw-plate"]
 ## Tools that live on their own bench stand instead of a roll pocket. The heat gun's and spray
 ## gun's cradles are built here under the repair desk (so they move with it) at desk-local spots.
 const STANDS := {"thermal-camera": "ThermalCameraStand", "heat-gun": "HeatGunStand", "spray-gun": "SprayGunStand"}
@@ -30,7 +35,8 @@ const STAND_TOOL_SCALE := 0.45
 ## The shop air blower is the regular cleaning tool; the debug-only Dev blower clears a wide spot.
 const BLOWERS := ["air-blower", "dev-blower"]
 ## Roll-pocket tools and their node names in scenes/toolbox.tscn.
-const ROLL_NODES := {"screwdriver": "Screwdriver", "air-blower": "AirBlower", "dev-blower": "DevBlower", "spudger": "Spudger", "ipa-wipe": "IpaWipe", "paste-syringe": "PasteSyringe", "fan-oiler": "FanOiler", "loupe": "Loupe", "suction-pen": "SuctionPen"}
+const ROLL_NODES := {"screwdriver": "Screwdriver", "air-blower": "AirBlower", "dev-blower": "DevBlower", "spudger": "Spudger", "ipa-wipe": "IpaWipe", "paste-syringe": "PasteSyringe", "fan-oiler": "FanOiler", "loupe": "Loupe", "suction-pen": "SuctionPen",
+	"electric-screwdriver": "ElectricScrewdriver", "screw-plate": "ScrewPlate"}
 const EQUIP_NOTICES := {
 	"screwdriver": "Screwdriver equipped. Click the GPU for a close-up, then hold a screw to turn it.",
 	"air-blower": "Air blower equipped. Click a part for a close-up, then hold and sweep the jet over the dust. Air carries into the fins and spins the fan.",
@@ -43,10 +49,13 @@ const EQUIP_NOTICES := {
 	"loupe": "Loupe equipped. Click the GPU to look over its gold fingers; click to magnify, wheel to zoom.",
 	"heat-gun": "Heat gun equipped. Click the GPU, then hold LMB to heat every glue blob facing you until they turn soft and glossy.",
 	"suction-pen": "Suction pen equipped. Click the GPU, then hold LMB on softened glue to suck it off.",
-	"spray-gun": "Spray gun equipped. Click the detached fan assembly, then hold LMB and sweep the spray over the shroud."}
+	"spray-gun": "Spray gun equipped. Click the detached fan assembly, then hold LMB and sweep the spray over the shroud.",
+	"electric-screwdriver": "Electric screwdriver equipped. Click the GPU for a close-up, then hold a screw: it spins them out three times faster.",
+	"screw-plate": "Magnetic screw plate equipped. Click the GPU for a close-up, then click the fan shroud to stick the plate on: it takes out all four fan screws."}
 const NAMES := {"screwdriver": "screwdriver", "air-blower": "air blower", "dev-blower": "Dev blower", "thermal-camera": "thermal camera",
 	"spudger": "spudger", "ipa-wipe": "IPA wipe", "paste-syringe": "paste syringe", "fan-oiler": "fan oiler", "loupe": "loupe",
-	"heat-gun": "heat gun", "suction-pen": "suction pen", "spray-gun": "spray gun"}
+	"heat-gun": "heat gun", "suction-pen": "suction pen", "spray-gun": "spray gun",
+	"electric-screwdriver": "electric screwdriver", "screw-plate": "screw plate"}
 const RETURN_NOTICES := {
 	"screwdriver": "Screwdriver returned. Hands are free for the fan cable.",
 	"air-blower": "Air blower returned.",
@@ -55,7 +64,7 @@ const RETURN_NOTICES := {
 
 var locations := {"screwdriver": "toolbox", "air-blower": "toolbox", "dev-blower": "toolbox", "thermal-camera": "stand",
 	"spudger": "toolbox", "ipa-wipe": "toolbox", "paste-syringe": "toolbox", "fan-oiler": "toolbox", "loupe": "toolbox",
-	"heat-gun": "stand", "suction-pen": "toolbox", "spray-gun": "stand"}
+	"heat-gun": "stand", "suction-pen": "toolbox", "spray-gun": "stand", "electric-screwdriver": "toolbox", "screw-plate": "toolbox"}
 ## Stand-mounted tools' stand nodes, by tool id.
 var stands: Dictionary = {}
 var location: String:
@@ -277,6 +286,10 @@ func held_pose(id: String = "screwdriver") -> Transform3D:
 	if id in PAINT_TOOLS:
 		return Transform3D(Basis.from_euler(Vector3(0.04, deg_to_rad(112), 0)).scaled(Vector3.ONE * size),
 			Vector3(half_height * aspect * 0.55, -half_height * 0.72, -2.3))
+	# The screw plate is carried flat by its handle, bits down, tipped toward the view.
+	if id in PLATE_TOOLS:
+		return Transform3D(Basis.from_euler(Vector3(0.55, -0.35, 0)).scaled(Vector3.ONE * size * 0.55),
+			Vector3(half_height * aspect * 0.6, -half_height * 0.62, -2.3))
 	return Transform3D(Basis.from_euler(Vector3(0.1, -0.2, 2.2 if blower else 0.9)).scaled(Vector3.ONE * size),
 		Vector3(half_height * aspect * (0.42 if blower else 0.65),
 			-half_height * (0.42 if blower else 0.60), -2.3))
@@ -287,7 +300,11 @@ func blower_equipped() -> bool:
 ## The equipped tool works in a part's focus view (click the part to open it).
 func focus_tool() -> bool:
 	var id := equipped_tool
-	return id == "screwdriver" or id in BLOWERS or id in SURFACE_TOOLS or id in VIEW_TOOLS or id in GLUE_TOOLS or id in PAINT_TOOLS
+	return id in SCREWDRIVERS or id in PLATE_TOOLS or id in BLOWERS or id in SURFACE_TOOLS or id in VIEW_TOOLS or id in GLUE_TOOLS or id in PAINT_TOOLS
+
+## A screwdriver (hand or electric) is in hand.
+func driver_equipped() -> bool:
+	return equipped_tool in SCREWDRIVERS
 
 ## The held blower's nozzle axis in world space.
 func blower_axis() -> Vector3:
@@ -309,5 +326,5 @@ func blower_points_at(point: Vector3) -> bool:
 
 func _process(_delta: float) -> void:
 	var id := equipped_tool
-	if (id == "screwdriver" or id in SURFACE_TOOLS or id in VIEW_TOOLS or id in GLUE_TOOLS or id in PAINT_TOOLS) and not busy:
+	if (id in SCREWDRIVERS or id in PLATE_TOOLS or id in SURFACE_TOOLS or id in VIEW_TOOLS or id in GLUE_TOOLS or id in PAINT_TOOLS) and not busy:
 		tool_node(id).transform = held_pose(id)

@@ -51,8 +51,25 @@ const DEBUG_LAYOUT_GAP := 0.3
 var refit_block: Callable = func(_id: String) -> String: return ""
 ## Same for taking a screw out: megacorp glue over its head (gpu_glue.gd); returns a reason or "".
 var screw_block: Callable = func(_id: String) -> String: return ""
+## Tools that drive one screw at a time; the service rules know both as the screwdriver. The
+## electric one turns ELECTRIC_SPEED times faster, to a motor whine.
+const DRIVERS := ["screwdriver", "electric-screwdriver"]
+const ELECTRIC := "electric-screwdriver"
+const ELECTRIC_SPEED := 3.0
+## The magnetic screw plate: stuck onto the fan shroud (`stick_plate`), its four bits back out the
+## fan's four screws together over PLATE_TIME, then the screws come away on its magnets to the
+## tray. bench_closeup.gd shows it at work from `plate_progress`.
+const PLATE := "screw-plate"
+const PLATE_TIME := 1.6
+## The first share of PLATE_TIME the plate spends settling onto the shroud before its bits turn.
+const PLATE_SEAT := 0.2
+## Height of the plate's origin over the screw heads' seats when its bit tips touch them.
+const PLATE_REST := 0.56
+## 0 to 1 while the plate is backing the fan screws out; -1 otherwise.
+var plate_progress := -1.0
+var motor_audio: AudioStreamPlayer
 var busy: bool:
-	get: return moving or not active_screw.is_empty()
+	get: return moving or not active_screw.is_empty() or plate_progress >= 0.0
 
 func configure(parts: Dictionary, evaluator: RefCounted, scene: Node3D, view_camera: Camera3D, allowed: Callable, tool: Callable) -> void:
 	contract = parts
@@ -85,6 +102,12 @@ func configure(parts: Dictionary, evaluator: RefCounted, scene: Node3D, view_cam
 	audio.volume_db = -4.0
 	audio.bus = AudioMix.SCREWDRIVER
 	add_child(audio)
+	motor_audio = AudioStreamPlayer.new()
+	motor_audio.name = "DriverMotor"
+	motor_audio.stream = make_motor_stream()
+	motor_audio.volume_db = -10.0
+	motor_audio.bus = AudioMix.SCREWDRIVER
+	add_child(motor_audio)
 	cable_audio = AudioStreamPlayer.new()
 	cable_audio.name = "FanCableSound"
 	cable_audio.stream = CABLE_SOUND
@@ -273,7 +296,12 @@ func tray_slot(id: String, part: Node3D) -> Transform3D:
 	return Transform3D(basis, origin)
 
 func decision(kind: String, id: String) -> Dictionary:
-	return rules.check(kind, id, removed, {"fan-plug": cable_connected}, get_tool.call())
+	return rules.check(kind, id, removed, {"fan-plug": cable_connected}, rule_tool())
+
+## The equipped tool as the service rules know it: any screw driver (the plate too) is the screwdriver.
+func rule_tool() -> String:
+	var tool: String = get_tool.call()
+	return "screwdriver" if tool in DRIVERS or tool == PLATE else tool
 
 func toggle_cable() -> bool:
 	if busy or held_part != "" or not can_use.call(): return false
@@ -333,6 +361,9 @@ func apply_cable_pose(value: float) -> void:
 
 func begin_screw(id: String) -> bool:
 	if busy or not can_use.call() or id not in fan_screws + cooler_screws: return false
+	if get_tool.call() == PLATE:
+		notice.emit("The screw plate takes the fan's four screws together: click the fan shroud to stick it on. Single screws need a screwdriver.")
+		return false
 	var reinstall: bool = id in removed
 	var check := decision("refit" if reinstall else "remove", id)
 	if not check.allowed:
@@ -360,27 +391,98 @@ func end_screw() -> void:
 	var id := active_screw
 	active_screw = ""
 	audio.stop()
+	motor_audio.stop()
 	changed.emit()
 	notice.emit("%s: %d%% — hold the same screw to continue." % [id.replace("-", " "), roundi(turns[id].progress * 100)])
 
 func advance_turn(delta: float) -> void:
 	if active_screw.is_empty(): return
 	var id := active_screw
-	var part: Node3D = contract.objects[id]
 	var turn: Dictionary = turns[id]
-	turn.progress = minf(1.0, turn.progress + maxf(0.0, delta) / 1.5)
-	var home: Transform3D = contract.homes[id].transform
-	if turn.reinstall:
-		part.transform = home
-		part.position += home.basis.y * 0.34 * (1.0 - turn.progress)
-		part.basis = home.basis * Basis(Vector3.UP, -TAU * 3 * turn.progress)
-	else:
-		part.transform = home
-		part.position += home.basis.y * 0.34 * turn.progress
-		part.basis = home.basis * Basis(Vector3.UP, TAU * 3 * turn.progress)
+	var speed := ELECTRIC_SPEED if get_tool.call() == ELECTRIC else 1.0
+	turn.progress = minf(1.0, turn.progress + maxf(0.0, delta) * speed / 1.5)
+	pose_screw(id, turn.progress, turn.reinstall)
 	changed.emit()
 	if turn.progress >= 1.0:
 		complete_screw(id)
+
+## A screw `progress` of the way out of its seat (or back in, with `reinstall`), turning as it goes.
+func pose_screw(id: String, progress: float, reinstall := false) -> void:
+	var part: Node3D = contract.objects[id]
+	var home: Transform3D = contract.homes[id].transform
+	var out := 1.0 - progress if reinstall else progress
+	part.transform = home
+	part.position += home.basis.y * 0.34 * out
+	part.basis = home.basis * Basis(Vector3.UP, (-1.0 if reinstall else 1.0) * TAU * 3 * progress)
+
+## Why the screw plate cannot go on the fan now ("" when it can): every fan screw must still be
+## in, free of glue, and allowed out by the service rules.
+func plate_block() -> String:
+	if busy or not can_use.call(): return "Finish what you are doing first."
+	if fan_screws.any(func(id): return id in removed): return "The plate takes the fan's four screws together, and some are already out. Use a screwdriver for the rest."
+	for id in fan_screws:
+		var check := decision("remove", id)
+		if not check.allowed: return check.reason
+		var sealed: String = screw_block.call(id)
+		if sealed != "": return sealed
+	return ""
+
+## Sticks the magnetic plate onto the fan shroud: its bits back all four fan screws out at once.
+func stick_plate() -> bool:
+	if get_tool.call() != PLATE: return false
+	var reason := plate_block()
+	if reason != "":
+		notice.emit(reason)
+		return false
+	plate_progress = 0.0
+	changed.emit()
+	notice.emit("Plate on: its four bits back the fan screws out together.")
+	return true
+
+func advance_plate(delta: float) -> void:
+	if plate_progress < 0.0: return
+	plate_progress = minf(1.0, plate_progress + maxf(0.0, delta) / PLATE_TIME)
+	for id in fan_screws: pose_screw(id, plate_turn())
+	changed.emit()
+	if plate_progress >= 1.0: complete_plate()
+
+## How far the plate's bits have backed the screws out: none while it settles on the shroud.
+func plate_turn() -> float:
+	return clampf((plate_progress - PLATE_SEAT) / (1.0 - PLATE_SEAT), 0.0, 1.0) if plate_progress >= 0.0 else 0.0
+
+## Where the plate sits on the fan when its bits meet the screw heads: centred on the fan's screw
+## pattern in the screws' parent (the cooler assembly), in world space. The plate is modelled on
+## that pattern (scripts/blender/add_power_tools.py), so it takes the parent's scale.
+func plate_seat() -> Transform3D:
+	if fan_screws.is_empty(): return Transform3D.IDENTITY
+	var center := Vector3.ZERO
+	for id in fan_screws: center += contract.homes[id].transform.origin
+	center /= fan_screws.size()
+	var parent: Node3D = contract.homes[fan_screws[0]].parent
+	return parent.global_transform * Transform3D(Basis.IDENTITY, center + Vector3.UP * PLATE_REST)
+
+## The four screws come away on the plate's magnets and drop into the tray's fan row together.
+func complete_plate() -> void:
+	plate_progress = -1.0
+	motor_audio.stop()
+	var flights: Array = []
+	for id in fan_screws:
+		removed.append(id)
+		var part: Node3D = contract.objects[id]
+		part.reparent(world, true)
+		flights.append([part, part.global_transform, tray_slot(id, part)])
+	moving = true
+	changed.emit()
+	motion = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	motion.tween_method(func(t: float):
+		for flight in flights:
+			flight[0].global_transform = flight[1].interpolate_with(flight[2], t)
+			flight[0].global_position.y += sin(PI * t) * 0.7, 0.0, 1.0, 0.68)
+	motion.finished.connect(func():
+		for flight in flights: flight[0].global_transform = flight[2]
+		moving = false
+		changed.emit()
+		notice.emit("Four fan screws in the tray. Unplug the fan cable, then lift the fan off."))
 
 func complete_screw(id: String) -> void:
 	var part: Node3D = contract.objects[id]
@@ -388,6 +490,7 @@ func complete_screw(id: String) -> void:
 	turns.erase(id)
 	active_screw = ""
 	audio.stop()
+	motor_audio.stop()
 	if reinstall:
 		part.reparent(contract.homes[id].parent, true)
 		part.transform = contract.homes[id].transform
@@ -548,16 +651,43 @@ func set_muted(value: bool) -> void:
 	muted = value
 	if muted:
 		audio.stop()
+		motor_audio.stop()
 		cable_audio.stop()
 	changed.emit()
 
 func _process(delta: float) -> void:
 	advance_turn(delta)
+	advance_plate(delta)
 	if held_part != "" and not moving:
 		var part: Node3D = contract.objects[held_part]
 		part.global_position = held_position(part.global_basis)
-	if not active_screw.is_empty() and not muted and not audio.playing:
-		audio.play()
+	# A hand screwdriver ratchets; the electric one and the plate whine.
+	var motor: bool = plate_progress >= 0.0 or (not active_screw.is_empty() and get_tool.call() == ELECTRIC)
+	if not muted and motor and not motor_audio.playing: motor_audio.play()
+	elif not muted and not motor and not active_screw.is_empty() and not audio.playing: audio.play()
+
+## The electric driver's motor: a high whine over a gear buzz, looped.
+static func make_motor_stream() -> AudioStreamWAV:
+	var rate := 22050
+	var data := PackedByteArray()
+	data.resize(rate * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7311
+	var hiss := 0.0
+	for n in range(rate):
+		var t := float(n) / rate
+		hiss += (rng.randf_range(-1.0, 1.0) - hiss) * 0.3
+		var whine := 0.22 * sin(TAU * 820.0 * t + 0.6 * sin(TAU * 9.0 * t)) + 0.09 * sin(TAU * 1640.0 * t)
+		var gears := 0.12 * signf(sin(TAU * 110.0 * t)) * (0.6 + 0.4 * sin(TAU * 22.0 * t))
+		data.encode_s16(n * 2, clampi(roundi((whine + gears + hiss * 0.12) * 0.55 * 32767.0), -32768, 32767))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = rate
+	stream.stereo = false
+	stream.data = data
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_end = rate
+	return stream
 
 ## A one-shot still playing at exit would outlive the scene.
 func _exit_tree() -> void:

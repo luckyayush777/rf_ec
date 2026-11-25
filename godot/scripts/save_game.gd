@@ -146,7 +146,7 @@ static func set_up_card(bench: Node3D) -> void:
 	var dust_rng: RandomNumberGenerator = bench.cleaning.dust_rng
 	var dust_state := dust_rng.state
 	bench.gpu_style.apply_brand(job.brand)
-	jobs.apply_faults(job.faults, job.get("exterior_clean", false), job.get("glued", []), job.get("paint", ""), job.get("finish", "gloss"))
+	jobs.apply_faults(job.faults, job.get("exterior_clean", false), job.get("glued", []), job.get("paint", ""), job.get("finish", "gloss"), jobs.dusty_parts(job))
 	dust_rng.state = dust_state
 	bench.gpu.transform = bench.inspection.home
 	bench.gpu.visible = true

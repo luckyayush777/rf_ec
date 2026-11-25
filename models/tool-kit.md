@@ -1,7 +1,11 @@
 # Rounded tool kit
 
 `tool-kit.blend` contains the air blower, Dev blower, spudger, IPA bottle/pad,
-paste syringe, fan oiler, loupe, thermal camera and close-up scraper/wipe shapes.
+paste syringe, fan oiler, loupe, thermal camera and close-up scraper/wipe shapes,
+plus the electric screwdriver (after `references/electric_screwdriver_ref.webp`) and
+the magnetic screw plate, added by `scripts/blender/add_power_tools.py`. The plate's
+four `Bit`/`Tip` pairs sit on the fan screw pattern (0.93 either side of centre, in card
+units) with their origins on their axes, numbered like `fan-screw-1..4`; keep both.
 It shares the screwdriver's rounded edges, charcoal grips and ivory accents,
 with individual body colours. The screwdriver keeps its separate source.
 

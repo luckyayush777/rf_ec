@@ -110,6 +110,15 @@ func round_trip() -> void:
 	await jobs.unbox()
 	await settle(a)
 	expect(a.gpu.visible and jobs.active().get("state") == "bench", "The card was not unboxed")
+	# The dust lies on two of the card's three parts, picked for this card.
+	var dirty_parts := func(bench: Node3D) -> Array:
+		var owners: Array = []
+		for part in bench.cleaning.PARTS:
+			if bench.cleaning.surfaces.any(func(entry: Dictionary): return entry.owner == part and entry.remaining > 0.0): owners.append(part)
+		return owners
+	var dusty: Array = jobs.active().get("dusty", [])
+	expect(dusty.size() == 2 and dirty_parts.call(a) == dusty and a.cleaning.completed_parts.keys().size() == 1,
+		"The dust fault did not coat two of the three parts: picked %s, dusty %s" % [dusty, dirty_parts.call(a)])
 	# Halfway through: the board dusted, the card apart, a scraped cell and a wiped gunk row.
 	a.cleaning.clean_part("board")
 	a.cleaning.finish_if_ready(false)
@@ -164,6 +173,8 @@ func round_trip() -> void:
 	expect(b.paste.faces.die.glaze == expected.glaze and is_equal_approx(b.paste.quality, expected.quality) and not b.paste.seated, "The paste cells changed")
 	expect(b.bearing.gunk == expected.gunk and b.bearing.dry, "The bearing changed")
 	expect(b.cleaning.completed_parts.keys() == expected.dust_done and not b.cleaning.celebrated, "Dust progress changed: %s" % [b.cleaning.completed_parts.keys()])
+	expect(jobs.active().get("dusty", []) == dusty and dirty_parts.call(b).all(func(part): return part in dusty),
+		"The loaded card dusted other parts: picked %s, dusty %s" % [jobs.active().get("dusty", []), dirty_parts.call(b)])
 	expect(b.camera_rig.body.global_position.distance_to(expected.player) < 0.001, "The player was not where they saved")
 	expect(b.delivery_box.visible and b.delivery_box.parked and b.delivery_box.location == "desk", "The opened box was not parked on the desk")
 	await stand_at_card(b)

@@ -14,12 +14,14 @@ const EXPANSION_PITCH := 0.78
 const CATALOG := {
 	"air-blower": {"name": "Air blower", "price": 35, "section": "Tools", "description": "Starter tool. Clean the exterior fan without opening the card."},
 	"screwdriver": {"name": "Precision screwdriver", "price": 30, "section": "Tools", "description": "Open the cooler and fan for internal service."},
+	"electric-screwdriver": {"name": "Electric screwdriver", "price": 55, "section": "Tools", "description": "Spins screws out and back in three times faster than the precision screwdriver. Does every screwdriver job. Rolls into its tool-roll pocket."},
+	"screw-plate": {"name": "Magnetic screw plate", "price": 45, "section": "Tools", "description": "Four bits on the fan's screw pattern: stick it on the fan shroud in focus and all four fan screws come out at once. Refitting still takes a screwdriver."},
 	"spudger": {"name": "Plastic spudger", "price": 12, "section": "Tools", "description": "Scrape hardened thermal compound."},
 	"ipa-wipe": {"name": "IPA cleaning kit", "price": 18, "section": "Tools", "description": "Clean paste residue and the fan shaft. Refills included for now."},
 	"paste-syringe": {"name": "Thermal paste syringe", "price": 25, "section": "Tools", "description": "Apply fresh compound. Refills included for now."},
 	"fan-oiler": {"name": "Bearing oil dropper", "price": 20, "section": "Tools", "description": "Service a dry fan bearing. Refills included for now."},
 	"loupe": {"name": "Jeweller's loupe", "price": 45, "section": "Tools", "description": "Magnify contacts and inspect the card."},
-	"thermal-camera": {"name": "Thermal camera", "price": 350, "section": "Tools", "description": "Inspect surface temperatures. Arrives on its bench stand."},
+	"thermal-camera": {"name": "Thermal camera", "price": 175, "section": "Tools", "description": "Inspect surface temperatures. Arrives on its bench stand."},
 	"heat-gun": {"name": "Heat gun", "price": 40, "section": "Tools", "description": "Softens megacorp warranty glue over screws. Arrives on its bench stand."},
 	"suction-pen": {"name": "Suction pen", "price": 30, "section": "Tools", "description": "Sucks softened glue off screw heads. Rolls into its tool-roll pocket."},
 	"spray-gun": {"name": "Spray gun", "price": 15, "section": "Tools", "description": "Respray a customer's fan shroud. Click its cup for red, green, blue, white or black, its knob for matte or gloss. Arrives on its bench stand; paint included for now."},
@@ -386,6 +388,8 @@ func missing_for(job: Dictionary) -> Array[String]:
 	for id in required:
 		if id == BENCH:
 			if not bench_placed(): missing.append("Place " + item_name(BENCH) if has_piece(BENCH) else "%s (or %s)" % [CATALOG[RIG].name, CATALOG[BENCH].name])
+		# The electric screwdriver does every screwdriver job.
+		elif id == "screwdriver" and is_available("electric-screwdriver"): continue
 		elif not is_available(id): missing.append(("Place " if owns(id) else "") + CATALOG[id].name)
 	return missing
 
