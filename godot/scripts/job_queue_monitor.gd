@@ -55,12 +55,19 @@ func refresh() -> void:
 	for index in range(jobs.MAX_QUEUE):
 		var panel := PanelContainer.new()
 		var job: Dictionary = jobs.queue[index] if index < jobs.queue.size() else {}
-		var accent: Color = Color("#3a4652") if job.is_empty() else BOXED if job.state == "boxed" else ON_BENCH
+		var paying: bool = index == jobs.queue.size() and not jobs.checkout.is_empty()
+		var accent: Color = BOXED if paying else Color("#3a4652") if job.is_empty() else BOXED if job.state == "boxed" else ON_BENCH
 		panel.add_theme_stylebox_override("panel", UI.flat(Color("#1b2732"), 10, accent, 20))
 		slots.add_child(panel)
 		var inner := VBoxContainer.new()
 		inner.add_theme_constant_override("separation", 6)
 		panel.add_child(inner)
+		if paying:
+			var sale: Dictionary = jobs.checkout.result
+			inner.add_child(UI.label("#%d  %s" % [sale.id, sale.customer], 40, Color.WHITE, true))
+			inner.add_child(UI.label("PAYMENT DUE  $%d" % sale.amount, 38, BOXED, true))
+			inner.add_child(UI.label("Use the register left of the hatch.", 28, Color.WHITE))
+			continue
 		if job.is_empty():
 			inner.add_child(UI.label("SLOT %d  ·  EMPTY" % (index + 1), 38, Color("#8b9aa8"), true))
 			inner.add_child(UI.label("Accept a repair job on the shop computer.", 28, Color("#6d7c8a")))
@@ -81,6 +88,6 @@ func refresh() -> void:
 		inner.add_child(complaint)
 	var result: Dictionary = jobs.last_result
 	var rating: Vector2 = jobs.shop_rating()
-	footer.text = "%d/%d slots in use" % [jobs.queue.size(), jobs.MAX_QUEUE] + ("" if rating.y == 0 else
+	footer.text = "%d/%d slots in use" % [jobs.slots_used(), jobs.MAX_QUEUE] + ("" if rating.y == 0 else
 		"   ·   Satisfaction %.1f/5 (%d)" % [rating.x, rating.y]) + ("" if result.is_empty() else
 		"   ·   Last: #%d %s, %s" % [result.id, result.customer, "paid $%d" % result.amount if result.paid else "returned unfixed"])

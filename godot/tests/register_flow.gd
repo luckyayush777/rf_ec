@@ -76,6 +76,12 @@ func run() -> void:
 		var pending: Dictionary = jobs.return_card()
 		expect(pending.get("pending", false) and jobs.balance == before and jobs.ledger.is_empty(), "PC credited a visit early")
 		if failed: break
+		var monitor: Node = bench.queue_monitor
+		expect(jobs.bench_full() and "1/1" in bench.computer.tab_buttons.bench.text and "1/1" in monitor.footer.text,
+			"Checkout freed the displayed bench slot before payment")
+		var labels: Array = monitor.slots.find_children("*", "Label", true, false)
+		expect(labels.any(func(item): return "PAYMENT DUE  $%d" % jobs.checkout.result.amount in item.text)
+			and labels.any(func(item): return jobs.checkout.result.customer in item.text), "Missing checkout on queue monitor")
 		jobs.checkout.method = method
 		var due: int = jobs.checkout.result.amount
 		jobs.checkout.tender = due + 16 if method == "cash" else 0
@@ -83,6 +89,8 @@ func run() -> void:
 		expect(not jobs.register_action("confirm") and jobs.return_card().is_empty(), "Paid before arrival or rang up twice")
 		if not await ready_to_pay(): break
 		await create_timer(0.4).timeout
+		if method == "cash" and "--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless":
+			monitor.viewport.get_texture().get_image().save_png("res://build/register-queue.png")
 		expect(hatch.collector.state == "waiting" and not hatch.collector.ledge_open, "Customer took unpaid carton")
 		var center := point_at(hatch.tender.global_position + Vector3.UP * 0.06)
 		await create_timer(0.2).timeout
@@ -147,11 +155,25 @@ func run() -> void:
 			await click("confirm")
 			expect(jobs.balance == before and till.visible, "Incorrect charge accepted")
 			await click("clear")
-			for digit in str(due): await click("digit/" + digit)
+			var first := str(due).left(1)
+			await click("digit/" + first)
+			var partial_charge := ConfigFile.new()
+			expect(partial_charge.parse(Save.capture(bench).encode_to_text()) == OK, "Unreadable partial charge")
+			bench.queue_free()
+			await process_frame
+			await start(partial_charge)
+			jobs = bench.jobs
+			hatch = bench.delivery_window
+			if not await ready_to_pay(): break
+			expect(jobs.checkout.swiped and jobs.checkout.digits == first and jobs.balance == before, "Lost partial card charge")
+			bench.activate(point_at(hatch.REGISTER_SPOT + Vector3.UP * 0.7))
+			for digit in str(due).substr(1): await click("digit/" + digit)
 			await capture("reader")
 		await click("confirm")
 		expect(not till.visible and jobs.balance == before + due and jobs.ledger.size() == 1 and
 			jobs.last_result.method == method and not jobs.register_action("confirm"), "Failed single settlement for " + method)
+		expect(not jobs.bench_full() and "0/1" in bench.computer.tab_buttons.bench.text and "0/1" in bench.queue_monitor.footer.text,
+			"Checkout did not release the displayed slot")
 		var deadline := Time.get_ticks_msec() + 5000
 		while hatch.collecting() and Time.get_ticks_msec() < deadline: await process_frame
 		expect(not hatch.collecting(), "The collector never received the paid card")

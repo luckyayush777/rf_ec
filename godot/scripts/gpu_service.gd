@@ -404,7 +404,7 @@ func end_screw() -> void:
 	audio.stop()
 	motor_audio.stop()
 	changed.emit()
-	notice.emit("%s: %d%% â€” hold the same screw to continue." % [id.replace("-", " "), roundi(turns[id].progress * 100)])
+	notice.emit("%s: %d%% \u2014 hold the same screw to continue." % [id.replace("-", " "), roundi(turns[id].progress * 100)])
 
 func advance_turn(delta: float) -> void:
 	if active_screw.is_empty(): return

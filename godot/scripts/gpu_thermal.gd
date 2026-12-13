@@ -14,6 +14,7 @@ const THROTTLED_CLOCK := 600
 const CLOCK_BIN := 15
 const THROTTLE_START := 70.0
 ## Hot VRAM does not slow the core. It corrupts data, which the test feed shows as artifacts.
+const DUST_WEIGHTS := {"cooler-assembly": 0.45, "fan-assembly": 0.35, "board": 0.20}
 const MEMORY_ERROR_START := 80.0
 const MEMORY_ERROR_FULL := 92.0
 ## Powered parts settle within about three time constants, so a test run warms up in ~6 s.
@@ -47,11 +48,19 @@ func configure(world: Node3D) -> void:
 func memory_name(id: String) -> String:
 	return "U%d" % (int(id.get_slice("-", 2)) + (5 if id.begins_with("rear") else 1))
 
+static func memory_target_for_dust(load_fraction: float) -> float:
+	return lerpf(48.0, 94.0, load_fraction)
+
+static func can_show_artifacts(parts: Array) -> bool:
+	var dust := 0.0
+	for part in parts: dust += DUST_WEIGHTS[part]
+	return memory_target_for_dust(dust) > MEMORY_ERROR_START
+
 func dust_load() -> float:
-	# Internal cooler/fan restrictions dominate; board dust adds a smaller penalty.
-	return clampf(0.45 * (1.0 - bench.cleaning.part_progress("cooler-assembly")) +
-		0.35 * (1.0 - bench.cleaning.part_progress("fan-assembly")) +
-		0.20 * (1.0 - bench.cleaning.part_progress("board")), 0.0, 1.0)
+	var dust := 0.0
+	for part in DUST_WEIGHTS:
+		dust += DUST_WEIGHTS[part] * (1.0 - bench.cleaning.part_progress(part))
+	return clampf(dust, 0.0, 1.0)
 
 func paste_load() -> float:
 	return 1.0 - bench.paste.contact_quality()
@@ -65,7 +74,7 @@ func advance(delta: float) -> void:
 	var dust := dust_load()
 	var paste := paste_load()
 	# Bad paste traps heat in the die, so the core rises while the heatsink cools slightly.
-	var memory_target := lerpf(48.0, 94.0, dust) if powered else AMBIENT
+	var memory_target := memory_target_for_dust(dust) if powered else AMBIENT
 	var core_target := minf(lerpf(53.0, 98.0, dust) + PASTE_CORE_RISE * paste, CORE_LIMIT) if powered else AMBIENT
 	var cooler_target := lerpf(38.0, 65.0, dust) - PASTE_COOLER_DROP * paste if powered else AMBIENT
 	var response := 1.0 - exp(-delta / (WARMUP_TIME_CONSTANT if powered else COOLDOWN_TIME_CONSTANT))

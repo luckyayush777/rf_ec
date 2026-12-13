@@ -382,7 +382,7 @@ func show_tab(id: String) -> void:
 func refresh() -> void:
 	if jobs == null or content == null: return
 	credit_label.text = bench.shop.money_text() if bench.shop != null else "$%d" % jobs.balance
-	tab_buttons.bench.text = "F2 BENCH %d/%d" % [jobs.queue.size(), jobs.MAX_QUEUE]
+	tab_buttons.bench.text = "F2 BENCH %d/%d" % [jobs.slots_used(), jobs.MAX_QUEUE]
 	for id in tab_buttons:
 		var selected: bool = id == tab
 		tab_buttons[id].add_theme_stylebox_override("normal", frame(PHOSPHOR if selected else BG, PHOSPHOR if selected else DIM))

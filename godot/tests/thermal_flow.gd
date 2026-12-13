@@ -140,6 +140,22 @@ func run() -> void:
 	await create_timer(0.4).timeout
 	bench.thermal_viewer._process(0.2)
 	expect(not bench.thermal_viewer.panel.visible, "Returned thermal camera left the viewfinder visible")
+	# Check the posted complaint against actual powered readings for every two-part pattern.
+	bench.jobs.rng.seed = 77
+	bench.cleaning.dust_rng.seed = 77
+	var errors_by_pair := {}
+	var artifact_reports := 0
+	for i in 60:
+		var job: Dictionary = bench.jobs.make_job(["dust"], "tech")
+		var pair: String = ",".join(job.dusty)
+		if not errors_by_pair.has(pair):
+			bench.cleaning.reset_dust(true, false, job.dusty)
+			bench.thermal.advance(60)
+			errors_by_pair[pair] = bench.thermal.memory_error_rate() > 0.0
+		if "sparkles" in job.complaint:
+			artifact_reports += 1
+			expect(errors_by_pair[pair], "Unreachable artifact complaint for " + pair)
+	expect(errors_by_pair.size() == 3 and artifact_reports > 0, "Missing dust pattern or artifact referral")
 	bench.testing_station.detach()
 	await create_timer(0.6).timeout
 	bench.thermal.advance(300)

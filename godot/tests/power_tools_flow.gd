@@ -47,15 +47,12 @@ func run() -> void:
 	var fan_screws: Array = service.fan_screws
 	expect(fan_screws.size() == 4, "The card has %d fan screws" % fan_screws.size())
 
-	# Both tools ride in the roll, next to the screwdriver.
-	bench.open_tool_menu(true)
-	await create_timer(0.7).timeout
-	for id in ["electric-screwdriver", "screw-plate"]:
-		var node: Node3D = bench.tools.tool_node(id)
-		expect(bench.tools.toolbox.is_ancestor_of(node) and node.is_visible_in_tree(), "The %s was not in the open tool roll" % id)
-	await capture("power-tools-roll")
-	bench.close_tool_menu()
-	await create_timer(0.7).timeout
+	# tool_art_flow picks every roll tool. Open the roll here only for the rendered view.
+	if "--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless":
+		bench.open_tool_menu(true)
+		await wait_for(func(): return not bench.tools.busy)
+		await capture("power-tools-roll")
+		await bench.close_tool_menu()
 
 	# The electric screwdriver: a fan screw out in a third of the hand screwdriver's time, to its motor.
 	await bench.tools.equip("electric-screwdriver")
@@ -107,6 +104,12 @@ func run() -> void:
 	expect(service.plate_progress >= 0.0 and service.busy, "Clicking the fan shroud did not stick the plate on: %s" % [notices.back() if not notices.is_empty() else ""])
 	var turning: bool = await wait_for(func(): return service.plate_turn() > 0.45, 3.0)
 	expect(turning, "The plate's bits never turned the screws")
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_Q
+	key.pressed = true
+	view._input(key)
+	expect(view.return_area.disabled and bench.tools.equipped_tool == "screw-plate" and "Tool returned" not in view.status.text,
+		"Return was offered or reported while the plate was running")
 	var plate: Node3D = view.plate_view
 	var seat: Transform3D = service.plate_seat()
 	var tip: Node3D = plate.get_node("Tip1")
@@ -167,8 +170,13 @@ func run() -> void:
 	up.button_index = MOUSE_BUTTON_LEFT
 	view._input(up)
 	expect(view.adjusting_plate and not view.plate_dragging and not service.busy, "Early release started the motor")
+	# Retry from the other end with the camera tilted and the long axis rotated.
+	view.direction = (bench.gpu.global_basis.x * 0.35 - bench.gpu.global_basis.y + bench.gpu.global_basis.z * 0.25).normalized()
+	view.update_camera()
+	view.show_plate()
+	down.position = view.camera.unproject_position(plate.get_node("Tip4").global_position)
 	view.view_input(down)
-	drag.position = rear_click
+	drag.position = view.camera.unproject_position(bench.asset_contract.objects[service.cooler_screws[3]].global_position)
 	view.view_input(drag)
 	view._input(up)
 	expect(service.plate_click.playing or service.muted, "No latch click")

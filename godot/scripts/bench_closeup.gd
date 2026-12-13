@@ -604,10 +604,14 @@ func request_close() -> void:
 	if mode == "bag": bench.close_tool_menu()
 	else: close()
 
+func can_return_tool() -> bool:
+	return bench.tools.equipped_tool != "" and not bench.tools.busy and not bench.inspection.moving and not bench.service.moving and bench.service.plate_progress < 0.0
+
 func return_equipped_tool() -> void:
-	if bench.tools.busy or bench.inspection.moving or bench.service.moving: return
+	if not can_return_tool(): return
 	bench.cancel_press()
 	await bench.tools.return_tool()
+	if bench.tools.equipped_tool != "": return
 	status.text = "Tool returned. Click the cable or a loosened part to handle it; RMB rotates the view."
 
 func clean_under_pointer(delta: float) -> void:
@@ -751,7 +755,7 @@ func _process(delta: float) -> void:
 	if mode == "": return
 	sync_proxies()
 	update_camera()
-	return_area.disabled = bench.tools.equipped_tool == "" or bench.tools.busy or bench.inspection.moving or bench.service.moving
+	return_area.disabled = not can_return_tool()
 	return_area.text = "Return " + bench.tools.NAMES[bench.tools.equipped_tool] if bench.tools.equipped_tool != "" else "Tool returned"
 	cleaning_pointer = surface.get_local_mouse_position()
 	clean_under_pointer(delta)

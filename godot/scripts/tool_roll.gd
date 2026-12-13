@@ -19,6 +19,7 @@ const POCKETS := {
 ## Canvas strips are 0.15 wide; pockets sit on every fifth strip from the third. The roll
 ## unrolls rightward from its fixed left edge.
 const STRIPS := 55
+const STRIP_WIDTH := 0.15
 const LEFT_EDGE := 3.0
 var strips: Array[Node3D] = []
 var opening := 0.0
@@ -87,9 +88,9 @@ func _ready() -> void:
 
 func set_opening(value: float) -> void:
 	opening = value
-	var flat := value * STRIPS * 0.15
+	var flat := value * STRIPS * STRIP_WIDTH
 	for i in range(strips.size()):
-		var length := (i + 0.5) * 0.15
+		var length := (i + 0.5) * STRIP_WIDTH
 		var angle := maxf(0, length - flat) / 0.56
 		var radius := 0.56 + angle * 0.009
 		strips[i].position = Vector3(-LEFT_EDGE * value + minf(length, flat) + sin(angle) * radius, 0.15 + (1 - cos(angle)) * radius, 0)

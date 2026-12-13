@@ -53,10 +53,11 @@ const FAULT_RATIO := 0.39348681
 ## labour and materials; the same fee plus the fault prices is their quote, what they expect
 ## to pay.
 const DIAGNOSIS_FEE := 20
+const DUST_ARTIFACTS := "After ten minutes of gaming I get coloured sparkles and blocks all over the screen."
 const FAULTS := {
 	"dust": {"pay": 40, "label": "Dust", "persists": "it still runs hot and the fan roars",
 		"symptoms": ["It gets really hot and the fan roars as soon as a game starts.",
-			"After ten minutes of gaming I get coloured sparkles and blocks all over the screen.",
+			DUST_ARTIFACTS,
 			"The fan is loud under load and games start stuttering."]},
 	"paste": {"pay": 60, "label": "Dried paste", "persists": "it still slows to a crawl once it warms up",
 		"symptoms": ["Games run fine for a few minutes, then the frame rate falls off a cliff.",
@@ -198,6 +199,7 @@ func configure(world: Node3D, delivery_box: Node3D, empty_bench: bool) -> void:
 		bench.gpu.visible = false
 	else:
 		var walk_in := make_job(FAULTS.keys(), "customer")
+		walk_in.dusty = bench.cleaning.PARTS.duplicate()
 		walk_in.customer = "Walk-in"
 		walk_in.home = ""
 		walk_in.glued = []
@@ -341,10 +343,14 @@ func make_job(faults: Array = [], source := "") -> Dictionary:
 		household = neighbourhood.pick(busy_homes(), rng, true)
 		if household.is_empty() and rolled: source = "tech"
 	var fault_pay := 0
+	var dusty: Array = bench.cleaning.pick_dusty() if "dust" in kinds else []
 	var symptoms: Array[String] = []
 	for kind in kinds:
 		fault_pay += FAULTS[kind].pay
 		var lines: Array = FAULTS[kind].symptoms
+		if kind == "dust" and not Thermal.can_show_artifacts(dusty):
+			lines = lines.duplicate()
+			lines.erase(DUST_ARTIFACTS)
 		symptoms.append(lines[rng.randi_range(0, lines.size() - 1)])
 	var brand := next_brand()
 	var glued: Array = []
@@ -352,6 +358,7 @@ func make_job(faults: Array = [], source := "") -> Dictionary:
 		glued = neighbourhood.glue_roll(rng, bench.service.fan_screws, bench.service.cooler_screws)
 	var job := {"id": next_id, "source": source, "brand": brand, "model": brand + " " + MODEL, "faults": kinds,
 		"state": "offer", "bom": Materials.new(), "accepted_at": -1.0, "unboxed_at": -1.0, "glued": glued, "home": ""}
+	if not dusty.is_empty(): job.dusty = dusty
 	if source == "tech":
 		job.merge({"pay": fault_pay, "complaint": " ".join(symptoms)})
 		refer(job, techs.pick(rng))
@@ -416,13 +423,17 @@ static func fault_labels(faults: Array) -> Array[String]:
 func active() -> Dictionary:
 	return queue[0] if not queue.is_empty() else {}
 
+func slots_used() -> int:
+	return queue.size() + int(not checkout.is_empty())
+
 func bench_full() -> bool:
-	return queue.size() >= MAX_QUEUE or not checkout.is_empty()
+	return slots_used() >= MAX_QUEUE
 
 ## The first customer's card (FIRST_PRICE): a household's exterior fan clean, needing only the
 ## starter blower, at a fixed price that is also the quote.
 func make_first_customer() -> Dictionary:
 	var job := make_job(["dust"], "customer")
+	job.erase("dusty")
 	job.merge({"exterior_clean": true, "glued": [], "first": true, "fixed_price": FIRST_PRICE, "quote": FIRST_PRICE,
 		"complaint": FIRST_NOTES[rng.randi_range(0, FIRST_NOTES.size() - 1)]}, true)
 	return job
@@ -445,6 +456,7 @@ func welcome() -> void:
 ## A steady source of work that needs only the starter blower. Internal surfaces are clean.
 func make_exterior_job() -> Dictionary:
 	var job := make_job(["dust"], "tech")
+	job.erase("dusty")
 	job.exterior_clean = true
 	# Nothing is opened, so a glued card would make no difference.
 	job.glued = []
@@ -578,12 +590,11 @@ func unbox() -> void:
 		if is_tech(job) else "%s's note says: \"%s\"" % [job.customer, job.complaint]))
 	changed.emit()
 
-## Which of the card's parts its dust fault coats (gpu_cleaning.gd `pick_dusty`): picked when it is
-## first unboxed and kept on the job, so a loaded game dusts the same parts. Empty for a card
-## without dust or an exterior clean.
+## Preserve the posted pattern. An older boxed referral may already promise artifacts.
 func dusty_parts(job: Dictionary) -> Array:
 	if "dust" not in job.faults or job.get("exterior_clean", false): return []
-	if not job.has("dusty"): job.dusty = bench.cleaning.pick_dusty()
+	if not job.has("dusty"):
+		job.dusty = ["fan-assembly", "cooler-assembly"] if DUST_ARTIFACTS in job.complaint else bench.cleaning.pick_dusty()
 	return job.dusty
 
 ## Lays out the card's faults; everything not rolled starts healthy. `glued` lists the screws a
@@ -994,6 +1005,10 @@ func restored_job(saved: Dictionary) -> Dictionary:
 	for kind in saved.get("faults", []):
 		if FAULTS.has(kind): faults.append(kind)
 	job.faults = faults
+	# Before selective dust, an unboxed internal job coated all three parts.
+	# Restore that layout before applying the save's completed parts.
+	if saved.get("state") == "bench" and "dust" in faults and not saved.get("exterior_clean", false) and not saved.has("dusty"):
+		job.dusty = bench.cleaning.PARTS.duplicate()
 	var screws: Array = bench.service.fan_screws + bench.service.cooler_screws
 	job.glued = saved.get("glued", []).filter(func(id): return id in screws)
 	var brand: String = saved.get("brand", "")

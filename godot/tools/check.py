@@ -36,6 +36,8 @@ SUITES = {
     'player': ['player_mode_flow'],
 }
 
+# Preserve suite order while running shared flows only once.
+SUITES['all'] = list(dict.fromkeys(name for tests in SUITES.values() for name in tests))
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -49,7 +51,7 @@ def main():
     if args.timeout <= 0:
         parser.error('--timeout must be positive')
     godot = Path(args.godot).expanduser().resolve()
-    missing = [name for tests in SUITES.values() for name in tests
+    missing = [name for name in SUITES['all']
                if not (PROJECT / f'tests/{name}.gd').is_file()]
     if missing:
         parser.error('Missing test scripts: ' + ', '.join(sorted(set(missing))))

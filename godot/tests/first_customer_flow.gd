@@ -96,14 +96,16 @@ func run() -> void:
 		bench.hud.visible = true
 		camera.make_current()
 		eye.queue_free()
-		expect(await wait_for(func(): return hatch.visitor.state == "waiting"), "The family missed the ledge")
+	expect(await wait_for(func(): return hatch.visitor.state == "waiting"), "The family missed the ledge")
+	if capturing():
 		watch_hatch(bench, hatch.visitor)
 		await create_timer(0.45).timeout
-		expect(bench.hud.overlay.hatch_text() == "A family is at the hatch", "The family was mistaken for a courier")
-		await capture("family-waiting")
-		await create_timer(2.6).timeout
-		expect(child.bubble.visible and not hatch.visitor.bubble.visible, "The child didn't get a turn to speak")
-		await capture("family-handover")
+	expect(bench.hud.overlay.hatch_text() == "A family is at the hatch", "The family was mistaken for a courier")
+	await capture("family-waiting")
+	expect(await wait_for(func(): return hatch.visitor.state == "handing"), "The family never handed over the card")
+	expect(child.bubble.visible and not hatch.visitor.bubble.visible, "The child didn't get a turn to speak")
+	if capturing(): await create_timer(0.6).timeout
+	await capture("family-handover")
 	hurry(bench, true)
 
 	# They hand it over; carried to the desk and opened, only the fan's outside is dusty.
@@ -135,13 +137,14 @@ func run() -> void:
 	expect(hatch.collecting() and collector != null and collector.mood == "happy" and collector.person == job.person,
 		"The first customer did not come back smiling for their card")
 	expect(collector.companion != null and collector.companion.person == job.person.child, "A different child returned")
+	expect(collector.state == "waiting", "The first customer never reached the ledge")
+	await process_frame
+	expect(collector.companion.player.current_animation == "wave", "The child didn't wave on a happy return")
 	if capturing():
-		expect(await wait_for(func(): return collector.state == "waiting"), "The first customer never reached the ledge")
 		await create_timer(0.4).timeout
 		watch_hatch(bench, collector)
 		await process_frame
 		await capture("first-customer-happy")
-		expect(collector.companion.player.current_animation == "wave", "The child didn't wave on a happy return")
 		await create_timer(0.85).timeout
 		await capture("family-smile")
 		await create_timer(1.55).timeout

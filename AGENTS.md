@@ -26,13 +26,13 @@ paragraphs in [CONTRACTS.md](godot/CONTRACTS.md) before editing.
 | Tool selection, T/Q, equip/return; the electric screwdriver and magnetic screw plate (one-click fan removal, drag to extend on the back plate) | `scripts/workbench_tools.gd`, `scripts/bench_closeup.gd`, `scripts/tool_roll.gd`, `scripts/gpu_service.gd` (`DRIVERS`, `stick_plate`); input wiring in `scripts/workbench.gd` | `tools` (`power_tools_flow`); `smoke`, `focus` |
 | Tool shapes or proportions | `models/screwdriver.md` or `models/tool-kit.md`; saved Blender source -> export script -> `tools/import_screwdriver.gd` or `tools/import_tool_kit.gd` -> native scenes | `tools` with rendered captures |
 | Paste removal/application/contact | `scripts/gpu_paste.gd`, `shaders/paste_layer.gdshader`, `scripts/bench_closeup.gd`; seating signals from `scripts/gpu_service.gd` | `paste` |
-| Dust (two of three parts per dust job, half on the heatsink), airflow, freewheeling fan | `scripts/gpu_cleaning.gd`, dust shaders, `scripts/dust_puffs.gd`, `scripts/testing_station.gd` | `dust`; `bearing` for service guards |
+| Dust (two of three parts per internal dust job, half on the heatsink), tech symptoms, airflow, freewheeling fan | `scripts/repair_jobs.gd`, `scripts/gpu_thermal.gd`, `scripts/gpu_cleaning.gd`, dust shaders, `scripts/dust_puffs.gd`, `scripts/testing_station.gd` | `dust`; `bearing` for service guards |
 | Fan sticker/shaft/oiling | `scripts/gpu_bearing.gd`, `scripts/service_rules.gd`, `scripts/testing_station.gd`, `scripts/bench_closeup.gd` | `bearing` |
 | Carrying, table placement, assembly refit, reassembly snap/thud and cable click | `scripts/gpu_service.gd`, `scripts/refit_feedback.gd`, `scripts/gpu_inspection.gd`, `scripts/held_part_pose.gd`, `scripts/asset_contract.gd`; desk wiring in `scripts/workbench.gd` | `placement`; `refit` for reassembly sounds; `smoke` for service changes |
 | Temperature, performance, test monitor/audio | `scripts/gpu_thermal.gd`, `scripts/testing_station.gd`, `scripts/test_monitor.gd`, `scripts/thermal_camera.gd` | `thermal`; `smoke` for test-board changes |
 | Purchases, tool ownership, job locks (`missing_for`), the budget test rig and its station upgrade, infinite funds, debug kit-out and its saved layout (`KIT_LAYOUT`), catalog previews, build view, equipment and desk/PC arrangement/stash, starter shop, shop expansion pricing and placement | `scripts/shop_inventory.gd`, `scripts/build_view.gd`, `scripts/starter_shop.gd`, `scripts/shop_computer.gd`, `scripts/shop_previews.gd`, `scripts/repair_jobs.gd`; wiring in `scripts/workbench.gd`, locks in `scripts/workbench_tools.gd` / `scripts/tool_roll.gd`, room light in `scripts/day_cycle.gd` | `progression --capture`; `jobs`, `tools`, `placement`, `smoke` for shared changes |
 | Seeded/reproducible job boards, the job ladder (`--seed=N`, `--ladder`, `reseed`) | `scripts/repair_jobs.gd` (`LADDER`, `reseed`, `next_rung`); debug button in `scripts/hud.gd`, wired in `scripts/workbench.gd` | `ladder`; `jobs`, `progression` for board changes |
-| Customer checkout, register, cash slots and card swipe | `scripts/register.gd` (close-up and input), `scripts/repair_jobs.gd` (`checkout`, `register_action`, `post_return`), `scripts/delivery_window.gd` (tender, collector, audio), `scripts/workbench.gd`, `scripts/hud_overlay.gd`, `scripts/shop_computer.gd` | `register --import --capture`, `jobs`, `save`, `outside`, `progression` |
+| Customer checkout, register, cash slots, card swipe and occupied queue slot | `scripts/job_queue_monitor.gd`, `scripts/register.gd` (close-up and input), `scripts/repair_jobs.gd` (`checkout`, `register_action`, `post_return`), `scripts/delivery_window.gd` (tender, collector, audio), `scripts/workbench.gd`, `scripts/hud_overlay.gd`, `scripts/shop_computer.gd` | `register --import --capture`, `jobs`, `save`, `outside`, `progression` |
 | Jobs, clients, bills, customer satisfaction, GPU brands, packaging | `scripts/repair_jobs.gd`, `scripts/bill_of_materials.gd`, `scripts/gpu_style.gd`, `scripts/delivery_box.gd`, `scripts/shop_computer.gd`; `park_delivery_box` in `scripts/workbench.gd` | `jobs` |
 | A new game's opening minutes: the first customer (already on the path, fixed price, sure tip), facing the hatch, the return hint, the pointer to the respray | `welcome`, `make_first_customer`, `send_for`, `next_step` in `scripts/repair_jobs.gd`; `boot_save`, `welcome`, `first_return_hint` in `scripts/workbench.gd` | `progression`; `jobs`, `outside`, `save` for shared changes |
 | Repair quality, tech ratings, tech reputation pool and network unlocks | `scripts/repair_quality.gd` (checks, good repair), `scripts/tech_reputation.gd` (network, pool, `rate`, `earned`); `return_card`/`offer_count`/`refer` in `scripts/repair_jobs.gd`, map panel in `scripts/neighbourhood_map.gd`, ledger/bench banner in `scripts/shop_computer.gd` | `jobs`; `neighbourhood --capture` for the map panel and unlocks |
@@ -91,9 +91,10 @@ python godot/tools/check.py --suite menu
 python godot/tools/check.py --suite focus --import
 python godot/tools/check.py --suite tools --capture
 python godot/tools/check.py --suite smoke
+python godot/tools/check.py --suite all --import
 ```
 
-Choose the suites appropriate to the task and inspect the final result. The runner
+The `all` suite runs each distinct flow once. Choose the suites appropriate to the task and inspect the final result. The runner
 writes UTF-8 logs plus a JSON report under ignored `godot/build/checks/`. Individual
 Godot commands remain documented in `godot/README.md`.
 

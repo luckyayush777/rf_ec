@@ -173,7 +173,7 @@ func round_trip() -> void:
 	expect(b.paste.faces.die.glaze == expected.glaze and is_equal_approx(b.paste.quality, expected.quality) and not b.paste.seated, "The paste cells changed")
 	expect(b.bearing.gunk == expected.gunk and b.bearing.dry, "The bearing changed")
 	expect(b.cleaning.completed_parts.keys() == expected.dust_done and not b.cleaning.celebrated, "Dust progress changed: %s" % [b.cleaning.completed_parts.keys()])
-	expect(jobs.active().get("dusty", []) == dusty and dirty_parts.call(b).all(func(part): return part in dusty),
+	expect(jobs.active().get("dusty", []) == dusty and dirty_parts.call(b) == dusty.filter(func(part): return part not in expected.dust_done),
 		"The loaded card dusted other parts: picked %s, dusty %s" % [jobs.active().get("dusty", []), dirty_parts.call(b)])
 	expect(b.camera_rig.body.global_position.distance_to(expected.player) < 0.001, "The player was not where they saved")
 	expect(b.delivery_box.visible and b.delivery_box.parked and b.delivery_box.location == "desk", "The opened box was not parked on the desk")
@@ -211,7 +211,19 @@ func partial_and_unknown() -> void:
 	await bench.jobs.unbox()
 	await settle(bench)
 	expect(bench.gpu.visible and bench.jobs.problems() == ["dust"], "The loaded boxed card did not unbox with its fault")
+	# Recreate the old schema from a real save, keeping all other service state intact.
+	var legacy := SaveGame.capture(bench)
+	var queue: Array = legacy.get_value("jobs", "queue")
+	queue[0].erase("dusty")
+	legacy.set_value("jobs", "queue", queue)
+	legacy.set_value("bench", "dust", {"done": ["board", "fan-assembly"]})
 	await free_bench(bench)
+	var loaded := await make_bench()
+	SaveGame.apply(loaded, through_text(legacy))
+	expect(loaded.jobs.active().dusty == loaded.cleaning.PARTS and loaded.cleaning.part_progress("cooler-assembly") < 0.01
+		and loaded.cleaning.part_progress("board") == 1.0 and loaded.cleaning.part_progress("fan-assembly") == 1.0
+		and loaded.jobs.problems() == ["dust"], "Old save lost the unfinished heatsink clean")
+	await free_bench(loaded)
 
 func refused_files() -> void:
 	DirAccess.make_dir_recursive_absolute(TEST_DIR)
