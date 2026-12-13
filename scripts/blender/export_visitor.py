@@ -13,7 +13,7 @@ import bpy
 
 ROOT = Path(__file__).resolve().parents[2]
 ACTIONS = ['walk_carry', 'walk_empty', 'idle_carry', 'idle', 'hand_over', 'walk_upright', 'walk_carry_upright',
-           'idle_upright', 'idle_carry_upright', 'take_back']
+           'idle_upright', 'idle_carry_upright', 'take_back', 'child_walk', 'wave']
 rig = bpy.data.objects.get('VisitorRig')
 if rig is None or 'Head' not in bpy.data.objects:
     raise RuntimeError('Open models/visitor.blend before exporting.')

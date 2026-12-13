@@ -1,12 +1,13 @@
 """Build the low-poly visitors: the neighbourhood customers who carry their cards up to the
 delivery hatch and come back to collect them. One small rig drives a kit of flat-shaded,
-rigidly skinned meshes that Godot mixes into a different person for every job:
+skinned meshes that Godot mixes into individual visitors and families:
 
   Head                     head, ears, nose, eyes and neck (always shown)
   Body_M, Body_F           two builds: broad shoulders, or a narrower waist and wider hips
   Hair_<style>             short, buzz, bald, long, bob, ponytail, bun, curly, spiky
   Beard, Lashes            optional
-  Face_<mood>              sad, happy, neutral, grumpy: lids, brows, mouth, glints, blush
+  Face_<mood>              sad, happy, neutral, grumpy: brows, mouth and blush
+  SchoolKit                child's hoodie and backpack
 
 and twelve actions:
 
@@ -16,6 +17,7 @@ and twelve actions:
   walk_upright, idle_upright    upright and hopeful, empty-handed (loop)
   walk_carry_upright, idle_carry_upright   upright, carrying (loop)
   take_back                     lean in, lift a parcel off the ledge, straighten up
+  child_walk, wave              child's brisk walk and happy greeting
 
 Walk cycles are in place: Godot moves the visitor at WALK_SPEED. Legs and the carrying arms use
 IK while authoring; the glTF export samples the evaluated pose, so Godot gets plain bone keys.
@@ -90,7 +92,8 @@ def material(name, hex_colour, roughness=0.8):
 # Shirt, Pants and Shoes per person; the face keeps the rest.
 MATERIALS = {name: material(name, colour) for name, colour in [
     ('Skin', 'e0ac8a'), ('Lid', 'c99878'), ('Hair', '4a3426'), ('Shirt', '6f8fb0'), ('Pants', '3d4352'),
-    ('Shoes', '2b2724'), ('Eye', '1c1820'), ('Glint', 'f4f4ee'), ('Mouth', '6e3532'), ('Blush', 'e8857a')]}
+    ('Shoes', '2b2724'), ('Eye', '211929'), ('Glint', 'fff9ed'), ('Mouth', '612e35'), ('Blush', 'e8857a'),
+    ('Trim', 'ffe9bb'), ('Canvas', '226375'), ('Patch', 'f4a238'), ('Iris', '70412a')]}
 MATERIAL_NAMES = list(MATERIALS)
 
 # --- rig --------------------------------------------------------------------------------------
@@ -103,6 +106,11 @@ BONES = {
     'chest': ((0, 0, 1.22), (0, 0, 1.42), 'spine', True),
     'neck': ((0, 0, 1.42), (0, 0.004, 1.47), 'chest', True),
     'head': ((0, 0.004, 1.47), (0, 0.004, 1.80), 'neck', True),
+    # Upright controls, animated after the baked action in Godot. Local Y is up.
+    'eye.L': ((0.045, -0.14, 1.625), (0.045, -0.14, 1.65), 'head', True),
+    'brow.L': ((0.049, -0.13, 1.68), (0.049, -0.13, 1.71), 'head', True),
+    'lip.L': ((0.032, -0.13, 1.56), (0.032, -0.13, 1.58), 'head', True),
+    'smile': ((0, -0.14, 1.56), (0, -0.14, 1.58), 'head', True),
     'shoulder.L': ((0.03, 0, 1.40), (0.18, 0, 1.385), 'chest', True),
     'upper_arm.L': ((0.198, 0, 1.375), (0.224, 0.012, 1.115), 'shoulder.L', True),
     'forearm.L': ((0.224, 0.012, 1.115), (0.244, -0.008, 0.875), 'upper_arm.L', True),
@@ -282,11 +290,18 @@ def rel(c):
 
 
 head = Piece('Head')
-head.ellipsoid(HEAD, HEAD_R, 'Skin', 'head', segments=12, rings=9, shape=chin)
+head.ellipsoid(HEAD, HEAD_R, 'Skin', 'head', segments=22, rings=15, shape=chin)
 for side in (1, -1):
     head.ellipsoid((0.134 * side, 0.006, HEAD.z - 0.012), (0.02, 0.03, 0.042), 'Skin', 'head', segments=6, rings=4)
     ex, ez = on_face(0.33 * side, 0.0)
-    head.ellipsoid((ex, face_y(ex, ez, -0.005), ez), (0.021, 0.011, 0.028), 'Eye', 'head', segments=8, rings=5)
+    eye = 'eye.L' if side > 0 else 'eye.R'
+    head.ellipsoid((0.143 * side, -0.014, HEAD.z - 0.012), (0.011, 0.01, 0.023), 'Lid', 'head')
+    y = face_y(ex, ez, 0.003)
+    head.ellipsoid((ex, y, ez), (0.022, 0.011, 0.029), 'Eye', eye, segments=12, rings=8)
+    head.ellipsoid((ex, y - 0.008, ez - 0.006), (0.016, 0.005, 0.018), 'Iris', eye)
+    head.ellipsoid((ex, y - 0.012, ez + 0.003), (0.014, 0.004, 0.019), 'Eye', eye)
+    head.ellipsoid((ex - 0.006, y - 0.016, ez + 0.011), (0.0065, 0.003, 0.007), 'Glint', eye)
+    head.ellipsoid((ex + 0.007, y - 0.014, ez - 0.008), (0.003, 0.002, 0.003), 'Glint', eye)
 nx, nz = on_face(0.0, -0.17)
 head.ellipsoid((nx, face_y(nx, nz, 0.007), nz), (0.015, 0.015, 0.02), 'Skin', 'head', segments=7, rings=4)
 head.loft([((0, 0.0, 1.40), 0.055, 0.052, 'neck'), ((0, 0.006, 1.49), 0.050, 0.048, 'neck')], 'Skin', sides=7, caps=(False, False))
@@ -294,55 +309,48 @@ head.build()
 
 # --- faces ------------------------------------------------------------------------------------
 
-MOUTH_Z = HEAD.z - 0.5 * HEAD_R[2]
+MOUTH_Z = 1.56
 
 
-def expression(mood, lid, brow, mouth, glint, lower_lids=False, cheeks=False):
-    """lid: (tilt, height above the eye centre) or None; brow: (tilt, height as a fraction of
-    the head); mouth: (curve, half width), a positive curve frowning; glint: height in the eye.
-    Positive tilts lower the outer ends (sad); negative ones the inner ends (cross)."""
+def expression(mood, width, cheeks=False):
+    """Keep the corners separate so the same mouth can smile, fall and open in speech."""
     piece = Piece('Face_' + mood)
     for side in (1, -1):
-        ex, ez = on_face(0.33 * side, 0.0)
-        piece.ellipsoid((ex - 0.006 * side, face_y(ex, ez + glint, 0.0055), ez + glint), (0.006, 0.002, 0.006), 'Glint', 'head',
-                        segments=5, rings=3)
-        if lid:
-            piece.ellipsoid((ex + 0.003 * side, face_y(ex, ez + lid[1] - 0.001, 0.0055), ez + lid[1]), (0.027, 0.006, 0.016),
-                            'Lid', 'head', segments=8, rings=4, rotation=tilt(lid[0] * side))
-        if lower_lids:
-            # Cheeks pushed up under the eyes: the eyes smile.
-            piece.ellipsoid((ex, face_y(ex, ez - 0.024, 0.0055), ez - 0.024), (0.026, 0.006, 0.013), 'Lid', 'head', segments=8, rings=4)
-        bx, bz = on_face(0.36 * side, brow[1])
-        piece.ellipsoid((bx, face_y(bx, bz, 0.002), bz), (0.03, 0.006, 0.0075), 'Hair', 'head', segments=6, rings=3,
-                        rotation=tilt(brow[0] * side))
+        bx, bz = on_face(0.36 * side, 0.29)
+        piece.ellipsoid((bx, face_y(bx, bz, 0.009), bz), (0.031, 0.008, 0.008), 'Hair',
+                        'brow.L' if side > 0 else 'brow.R', segments=10, rings=5)
         if cheeks:
             cx, cz = on_face(0.55 * side, -0.3)
             piece.ellipsoid((cx, face_y(cx, cz, 0.001), cz), (0.024, 0.006, 0.015), 'Blush', 'head', segments=7, rings=3)
-    curve, width = mouth
     points = []
-    for i in range(7):
-        x = -width + 2 * width * i / 6
-        z = MOUTH_Z + curve * (1 - (x / width) ** 2)
-        points.append((Vector((x, face_y(x, z, 0.002), z)), 0.0055 if curve >= 0 else 0.0065, 0.005, 'head'))
-    piece.loft(points, 'Mouth', sides=4)
+    for i in range(15):
+        x = width * (i / 7 - 1)
+        group = 'lip.R' if i < 7 else 'lip.L' if i > 7 else 'smile'
+        points.append((Vector((x, face_y(x, MOUTH_Z, 0.009), MOUTH_Z)), 0.004, 0.003 if i in (0, 14) else 0.005, group))
+    piece.loft(points, 'Mouth', sides=8)
+    # Blend the control weights along a parabola so moving the corners bends a smooth arc.
+    for vertex in piece.bm.verts:
+        weights = vertex[piece.layer]
+        for group in ('lip.L', 'lip.R'):
+            index = piece.groups.index(group)
+            if index in weights:
+                weight = min(1, (vertex.co.x / width) ** 2)
+                weights[index] = weight
+                weights[piece.groups.index('smile')] = 1 - weight
     piece.build()
 
 
-# Sad: droopy lids and brows raised in the middle, a frown, a wet glint low in the eye.
-expression('sad', lid=(22, 0.018), brow=(22, 0.36), mouth=(0.011, 0.03), glint=-0.01)
-# Happy: raised soft brows, smiling eyes and a wide smile, rosy cheeks.
-expression('happy', lid=None, brow=(6, 0.43), mouth=(-0.014, 0.034), glint=0.009, lower_lids=True, cheeks=True)
-# Neutral: level half-lids, level brows, a straight mouth.
-expression('neutral', lid=(0, 0.02), brow=(0, 0.37), mouth=(0.0, 0.024), glint=-0.004)
-# Grumpy: brows pulled down in the middle, squinting lids, a tight frown.
-expression('grumpy', lid=(-16, 0.013), brow=(-24, 0.31), mouth=(0.006, 0.026), glint=-0.006)
+expression('sad', 0.029)
+expression('happy', 0.038, cheeks=True)
+expression('neutral', 0.025)
+expression('grumpy', 0.028)
 
 lashes = Piece('Lashes')
 for side in (1, -1):
     ex, ez = on_face(0.33 * side, 0.0)
     for k, (dx, dz, angle) in enumerate(((0.019, 0.013, 35), (0.024, 0.006, 55))):
         x, z = ex + dx * side, ez + dz
-        lashes.ellipsoid((x, face_y(x, z, 0.004), z), (0.008, 0.0028, 0.0032), 'Eye', 'head', segments=5, rings=3,
+        lashes.ellipsoid((x, face_y(x, z, 0.01), z), (0.008, 0.0028, 0.0032), 'Eye', 'eye.L' if side > 0 else 'eye.R', segments=5, rings=3,
                          rotation=tilt(-angle * side))
 lashes.build()
 
@@ -365,7 +373,14 @@ def body(name, fem):
                  ((0, 0.008, 1.445), 0.070, 0.060, 'chest')]
         pelvis = [((0, 0.0, 0.80), 0.158, 0.104, 'hips'), ((0, 0.0, 0.93), 0.155, 0.106, 'hips')]
         limb, hand = 1.0, 1.0
-    piece.loft(torso, 'Shirt', sides=10, caps=(True, False))
+    piece.loft(torso, 'Shirt', sides=14, caps=(True, False))
+    # Ribbed collar, contrasting hem and a little enamel sun pin.
+    piece.loft([((0, 0, z), a, b, 'chest') for z, a, b in
+                [(1.416, .106, .09), (1.446, .099, .081), (1.462, .075, .068)]], 'Trim', sides=14)
+    piece.loft([((0, 0, z), .176, .123, 'hips') for z in (.89, .923)], 'Pants', sides=14)
+    piece.ellipsoid((.092, -.108, 1.296), (.029, .012, .029), 'Trim', 'chest')
+    piece.ellipsoid((.092, -.118, 1.296), (.02, .007, .02), 'Patch', 'chest')
+    hand *= 1.24
     piece.loft(pelvis, 'Pants', sides=10)
     for side in (1, -1):
         s = '.L' if side > 0 else '.R'
@@ -380,6 +395,11 @@ def body(name, fem):
                     ((x, -0.08, 0.04), 0.058 * limb, 0.04, 'foot' + s), ((x, -0.15, 0.03), 0.044 * limb, 0.03, 'foot' + s),
                     ((x, -0.178, 0.026), 0.024, 0.018, 'foot' + s)], 'Shoes', sides=7, phase=0.5)
         # Sleeves, then mitten hands with a thumb.
+        piece.ellipsoid((.188 * side, 0, 1.353), (.084, .081, .079), 'Shirt', 'upper_arm' + s, segments=10)
+        piece.loft([((.243 * side, -.008, z), .054 * limb, .054 * limb, 'forearm' + s)
+                    for z in (.871, .914)], 'Trim', sides=10)
+        piece.loft([((x, y, .018), a, .017, 'foot' + s) for y, a in
+                    [(.07, .048), (.02, .062), (-.093, .064), (-.166, .042)]], 'Trim', sides=8)
         piece.loft([((0.192 * side, 0.0, 1.39), 0.066 * limb, 0.064 * limb, 'upper_arm' + s),
                     ((0.210 * side, 0.004, 1.25), 0.058 * limb, 0.058 * limb, 'upper_arm' + s),
                     ((0.221 * side, 0.010, 1.14), 0.053 * limb, 0.053 * limb, 'upper_arm' + s),
@@ -393,6 +413,21 @@ def body(name, fem):
 
 body('Body_M', fem=False)
 body('Body_F', fem=True)
+
+# The child shares the skeleton, with a wider hoodie, high collar and school bag.
+kit = Piece('SchoolKit')
+kit.ellipsoid((0, .134, 1.175), (.182, .106, .238), 'Canvas', 'chest', segments=12)
+kit.ellipsoid((0, .2, 1.104), (.142, .07, .112), 'Patch', 'chest')
+kit.ellipsoid((0, .06, 1.37), (.19, .15, .108), 'Shirt', 'chest')
+kit.loft([((0, 0, z), a, b, 'chest') for z, a, b in
+          [(1.05, .183, .126), (1.29, .192, .138), (1.39, .17, .124), (1.45, .11, .106)]], 'Shirt', sides=14)
+for side in (-1, 1):
+    kit.loft([((side * x, y, z), .024, .017, 'chest') for x, y, z in
+              [(.14, .106, 1.3), (.138, 0, 1.424), (.124, -.103, 1.35),
+               (.105, -.13, 1.22), (.148, -.089, 1.09)]], 'Canvas')
+    kit.ellipsoid((.104 * side, -.142, 1.22), (.025, .009, .023), 'Patch', 'chest')
+    kit.ellipsoid((.03 * side, -.142, 1.33), (.006, .006, .059), 'Trim', 'chest')
+kit.build()
 
 # --- hair -------------------------------------------------------------------------------------
 
@@ -429,6 +464,9 @@ def hair(style):
     piece = Piece('Hair_' + style)
     if style == 'short':
         cap(piece)
+        for i in range(5):
+            piece.ellipsoid(((i - 2) * .043, -.112 + .01 * abs(i - 2), 1.74 + .009 * i),
+                            (.049, .044, .052), 'Hair', 'head', rotation=tilt(-22))
     elif style == 'buzz':
         cap(piece, scale=(1.03, 1.03, 1.02), lift=0.008, back=0.004, shape=None,
             keep=lambda r: r.z > 0.45 or (r.y > -0.25 and r.z > 0.05) or (r.y > 0.25 and r.z > -0.45))
@@ -615,13 +653,13 @@ def walk(frame, carrying, slump=SAD):
     values = {}
     drop, bounce = (-0.04, 0.016) if upright else (-0.045, 0.012)
     bob = drop - bounce * math.cos(4 * math.pi * p)
-    sway = 0.016 * math.sin(math.tau * (p - 0.05))
+    sway = 0.024 * math.sin(math.tau * (p - 0.05))
     values['hips'] = (rot(0, 0, -5 * math.cos(math.tau * p)), Vector((sway, 0.0, bob)))
     posture(values, slump=slump, look=4.0 if upright else 0.0)
     nod = 2.0 * math.sin(4 * math.pi * p + 0.6)
-    values['head'] = (values['head'][0] @ rot(nod), Vector())
+    values['head'] = (values['head'][0] @ rot(nod, 1.8 * math.sin(math.tau * p), 2 * math.cos(math.tau * p)), Vector())
     # A little counter-twist through the chest.
-    values['chest'] = (values['chest'][0] @ rot(0, 0, 3 * math.cos(math.tau * p)), Vector())
+    values['chest'] = (values['chest'][0] @ rot(0, 0, (5 if carrying else 9) * math.cos(math.tau * p)), Vector())
     for s, offset in (('.L', 0.0), ('.R', 0.5)):
         location, pitch = foot((p + offset) % 1.0, LIFT * (1.4 if upright else 1.0))
         values['foot_ik' + s] = (pitch, location)
@@ -635,11 +673,11 @@ def walk(frame, carrying, slump=SAD):
 
 def idle(frame, carrying, slump=SAD, length=48):
     breath = math.sin(math.tau * frame / length)
-    values = {'hips': (Quaternion(), Vector((0, 0, -0.012 + 0.002 * breath)))}
+    values = {'hips': (rot(0, 1.2 * breath, 0), Vector((.017 * breath, 0, -0.014 + 0.004 * breath)))}
     # Sad with a parcel they look up and in through the window; empty-handed, back down.
     look = 4.0 if slump < 0 else 7.0 if carrying else 0.0
     posture(values, slump=slump, breath=breath, look=look)
-    values['head'] = (values['head'][0] @ rot(0, 0, 3 * math.sin(math.tau * frame / length * 0.5)), Vector())
+    values['head'] = (values['head'][0] @ rot(0, -2 * breath, 3 * breath), Vector())
     if carrying:
         values['carry'] = (Quaternion(), Vector((0, 0, 0.004 * breath)))
     hanging_arms(values, sway=1.0)
@@ -701,6 +739,26 @@ def action(name, length, pose_at):
     return act
 
 
+def child_walk(frame):
+    values = walk(frame, False, UPRIGHT)
+    phase = math.tau * frame / CYCLE
+    hanging_arms(values, swing=26 * math.cos(phase), sway=1)
+    values['hips'][1].z -= .013 * math.cos(2 * phase)
+    values['head'] = (rot(-10, 4 * math.sin(phase), 5 * math.cos(phase)), Vector())
+    return values, 0.0
+
+
+def wave(frame):
+    values = idle(frame, False, UPRIGHT)
+    up = curve([(0, 0), (9, 1), (36, 1), (48, 0)], frame)
+    values['upper_arm.L'] = (rot(-27 * up, -86 * up), Vector())
+    values['forearm.L'] = (rot(-12, -(76 + 20 * math.sin(frame * math.pi / 6)) * up), Vector())
+    values['head'] = (rot(-12, -9 * up), Vector())
+    return values, 0.0
+
+
+action('child_walk', CYCLE, child_walk)
+action('wave', 48, wave)
 action('walk_carry', CYCLE, lambda f: (walk(f, True), 1.0))
 action('walk_empty', CYCLE, lambda f: (walk(f, False), 0.0))
 action('idle_carry', 48, lambda f: (idle(f, True), 1.0))

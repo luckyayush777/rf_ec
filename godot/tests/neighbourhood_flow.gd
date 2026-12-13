@@ -354,7 +354,7 @@ func progression() -> void:
 	bench.paste.debug_repaste()
 	bench.bearing.debug_oil()
 	bench.glue.set_sealed([])
-	var result: Dictionary = jobs.return_card()
+	var result: Dictionary = await preload("res://tests/pay_customer.gd").settle(jobs, jobs.return_card())
 	expect(result.paid and result.stars >= 4 and area.home(glued_job.home).state == "green", "The happy household was %s with %s" % [area.home(glued_job.home).state, result])
 	expect(area.unlocked == 2 and jobs.offers.size() == jobs.OFFER_COUNT + 1, "Old Town did not open or add a request: %d zones, %d offers" % [area.unlocked, jobs.offers.size()])
 	expect(bench.hud.notice_label.text.contains("Old Town"), "Opening Old Town gave no notice: " + bench.hud.notice_label.text)
@@ -380,6 +380,7 @@ func progression() -> void:
 	bench.glue.set_sealed(quick.glued)
 	var paid_before: int = jobs.balance
 	await bench.debug_fix_and_return()
+	await preload("res://tests/pay_customer.gd").settle(jobs, {})
 	expect(jobs.active().is_empty() and jobs.last_result.get("id") == quick.id and jobs.last_result.paid and jobs.balance > paid_before,
 		"Debug fix-and-return did not pay for the card: %s" % [jobs.last_result])
 	expect(bench.glue.sealed.is_empty() and bench.service.removed.is_empty() and bench.service.cable_connected, "Debug fix-and-return left the card open or glued")

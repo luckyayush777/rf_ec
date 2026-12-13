@@ -85,6 +85,7 @@ var status_elapsed := 0.0
 var focus_return: Node3D
 ## First-person play only: the parcel hatch, the mountain view and the time of day.
 var delivery_window: Node3D
+var register: Control
 var scenery: Node3D
 var day_cycle: Node
 ## The authored desk spot of the delivery box: the reference for parking empty packaging.
@@ -224,6 +225,12 @@ func _ready() -> void:
 		delivery_window.name = "DeliveryWindow"
 		add_child(delivery_window)
 		delivery_window.configure(self, delivery_box)
+		var counter_layer := CanvasLayer.new()
+		counter_layer.layer = 30
+		add_child(counter_layer)
+		register = preload("res://scripts/register.gd").new()
+		counter_layer.add_child(register)
+		register.configure(self)
 		delivery_window.arrived.connect(refresh_ui)
 		day_cycle = DayCycle.new()
 		day_cycle.name = "DayCycle"
@@ -526,6 +533,9 @@ func refresh_ui() -> void:
 	# Build view keeps the status line for its own notices; leaving it refreshes the room's.
 	if service.busy or tools.busy or (build_view != null and build_view.active): return
 	if not camera_rig.legacy_test_mode and not gpu.visible:
+		if not jobs.checkout.is_empty():
+			hud.set_status("Finish payment at the register left of the hatch." if jobs.checkout_ready() else "Meet the customer at the hatch to take payment.")
+			return
 		var customer: String = jobs.active().get("customer", "")
 		hud.set_status("Unboxing the card..." if jobs.busy else
 			("Start with a blower-only cleaning job on the shop computer; F4 there opens the tool and equipment shop." if progression_enabled else "No card on the bench. Take a repair job on the shop computer by the front wall.") if jobs.active().is_empty() else
@@ -546,7 +556,7 @@ func refresh_ui() -> void:
 			"Thermal camera: hold RMB to scan visible surfaces. Q returns it to the stand." if tools.equipped_tool == "thermal-camera" else
 			"E picks up a part with the blower equipped. Click a part to rotate and clean it in focus." if tools.blower_equipped() else
 			"Click the board or a screw to work in focus. E picks up a part with the %s equipped." % tools.NAMES[tools.equipped_tool] if tools.driver_equipped() else
-			"Click the GPU for a close-up, then click the fan shroud to stick the screw plate on: all four fan screws come out. Q returns it to the tool roll." if tools.equipped_tool == "screw-plate" else
+			"Click the GPU. Click the fan shroud, or place the plate on the back and drag either end outward." if tools.equipped_tool == "screw-plate" else
 			"Click the GPU or the detached heatsink to scrape old paste in focus." if tools.equipped_tool == "spudger" else
 			"Click the scraped die, heatsink base or detached fan to wipe in focus." if tools.equipped_tool == "ipa-wipe" else
 			"Click the detached fan, pull its rotor, then hold on the bearing to oil it." if tools.equipped_tool == "fan-oiler" else
@@ -594,6 +604,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if event.physical_keycode == KEY_F5: quicksave()
 		else: load_game(SaveGame.slot_path(SaveGame.QUICKSAVE))
+		return
+	if register != null and register.visible:
+		register.handle_key(event)
+		get_viewport().set_input_as_handled()
 		return
 	if build_view != null and build_view.active:
 		build_view.handle_input(event)
@@ -662,6 +676,7 @@ func activate(screen_position: Vector2, pickup_with_tool: bool = false) -> void:
 		toggle_test_gpu()
 		return
 	match hit.get("action", ""):
+		"register", "cash", "card": register.open(hit.action != "register")
 		"computer": use_computer()
 		"delivery_box": jobs.unbox()
 		"parcel": pick_up_parcel()
@@ -909,6 +924,9 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT and is_instance_valid(service): cancel_press()
 
 func _process(delta: float) -> void:
+	if register != null and register.visible:
+		camera_rig.walking_enabled = false
+		return
 	if build_view != null and build_view.active:
 		camera_rig.walking_enabled = false
 		if placement_marker != null: placement_marker.hide()
@@ -1047,7 +1065,8 @@ func first_person_input(event: InputEvent) -> void:
 			if not event.pressed: cancel_press()
 			elif ready_for_action():
 				var hit := interaction_hit(center)
-				if tools.blower_equipped() and hit.get("action", "") == "toolbox": open_tool_menu()
+				if hit.get("action", "") in ["cash", "card", "register"]: activate(center)
+				elif tools.blower_equipped() and hit.get("action", "") == "toolbox": open_tool_menu()
 				elif seated_card(hit): testing_station.begin_wiggle()
 				elif tools.blower_equipped() and (inspection.held or service.held_part != ""): closeup.show_view("service", focused_held_part())
 				elif open_service_view(hit): pass

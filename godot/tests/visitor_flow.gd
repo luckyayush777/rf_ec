@@ -101,6 +101,16 @@ func run() -> void:
 	shown.sort()
 	expect(shown == ["Body_F", "Face_happy", "Hair_bob", "Head", "Lashes"], "Elena was dressed in %s" % [shown])
 	expect(probe.looks.Hair.get_shader_parameter("tint").is_equal_approx(Color("b5562a")), "Elena's hair was the wrong colour")
+	probe.player.play("idle_upright")
+	probe.player.advance(0.1)
+	probe.perform(probe.blink_at, Vector2.ZERO, false)
+	var eye: int = probe.bones["eye.L"]
+	expect(probe.skeleton.get_bone_pose_scale(eye).y < 0.12, "The visitor never closed their eyes")
+	probe.set_mood("grumpy")
+	probe.player.advance(0.32)
+	probe.perform(0.32, Vector2.RIGHT, false)
+	expect(probe.skeleton.get_bone_pose_scale(eye).y > 0.6 and probe.expression.z < 0,
+		"The eyes stayed shut or the smile didn't turn into a frown")
 	someone.merge({"gender": "man", "hair": "curly", "beard": true}, true)
 	probe.dress(someone)
 	shown = probe.pieces.keys().filter(func(id): return probe.pieces[id].visible)
@@ -125,6 +135,7 @@ func run() -> void:
 			neighbour.rotation.y = -PI * 0.5
 			neighbour.player.play("idle_upright")
 			neighbour.player.advance(0.4 * index)
+			neighbour.perform(0.0, Vector2.ZERO, false)
 			lineup.append(neighbour)
 		hatch.set_opening(1.0)
 		await stand(bench, Vector3(27.0, -4.43, -7.0), Vector3(47.0, 1.0, -7.0))

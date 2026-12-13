@@ -16,7 +16,7 @@ const PAINT_TOOLS := ["spray-gun"]
 ## Screw drivers, one screw at a time (gpu_service.gd `DRIVERS`): the hand screwdriver and the
 ## faster electric one.
 const SCREWDRIVERS := ["screwdriver", "electric-screwdriver"]
-## The magnetic screw plate: stuck on the fan shroud in focus, it takes all four fan screws out.
+## The magnetic screw plate: takes four fan or rear screws out in focus.
 const PLATE_TOOLS := ["screw-plate"]
 const TOOLS := ["screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe",
 	"heat-gun", "suction-pen", "spray-gun", "electric-screwdriver", "screw-plate"]
@@ -51,7 +51,7 @@ const EQUIP_NOTICES := {
 	"suction-pen": "Suction pen equipped. Click the GPU, then hold LMB on softened glue to suck it off.",
 	"spray-gun": "Spray gun equipped. Click the detached fan assembly, then hold LMB and sweep the spray over the shroud.",
 	"electric-screwdriver": "Electric screwdriver equipped. Click the GPU for a close-up, then hold a screw: it spins them out three times faster.",
-	"screw-plate": "Magnetic screw plate equipped. Click the GPU for a close-up, then click the fan shroud to stick the plate on: it takes out all four fan screws."}
+	"screw-plate": "Magnetic screw plate equipped. Click the GPU. Click the fan shroud, or place the plate on the back and drag either end outward."}
 const NAMES := {"screwdriver": "screwdriver", "air-blower": "air blower", "dev-blower": "Dev blower", "thermal-camera": "thermal camera",
 	"spudger": "spudger", "ipa-wipe": "IPA wipe", "paste-syringe": "paste syringe", "fan-oiler": "fan oiler", "loupe": "loupe",
 	"heat-gun": "heat gun", "suction-pen": "suction pen", "spray-gun": "spray gun",

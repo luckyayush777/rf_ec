@@ -97,7 +97,7 @@ func run() -> void:
 			expect(kind not in jobs.problems(), "Fixing %s on ladder step %d left %s" % [kind, step + 1, jobs.problems()])
 		expect(jobs.problems().is_empty(), "Ladder step %d still had %s" % [step + 1, jobs.problems()])
 		bench.glue.set_sealed([])
-		var result: Dictionary = jobs.return_card()
+		var result: Dictionary = await preload("res://tests/pay_customer.gd").settle(jobs, jobs.return_card())
 		expect(result.get("paid", false) and result.amount > 0 and result.faults == job.faults, "Ladder step %d did not go back paid: %s" % [step + 1, result])
 		paid += result.get("amount", 0)
 		await settle(bench)

@@ -29,6 +29,7 @@ const SUCTION_PEN := &"SuctionPen"
 const SPRAY_PAINT := &"SprayPaint"
 const SPRAY_GUN_CONTROLS := &"SprayGunControls"
 const PAYMENT := &"Payment"
+const SWIPE := &"CardSwipe"
 const TIP := &"Tip"
 const PART_SNAP := &"PartSnap"
 const FAN_CABLE := &"FanCable"
@@ -61,6 +62,7 @@ const CHANNELS := [
 	[COUNTER_BELL, "Counter bell"],
 	[BUILD_PLACE, "Equipment and expansion placed"],
 	[PAYMENT, "Payment ka-ching"],
+	[SWIPE, "Card swipe"],
 	[TIP, "Tip motif"],
 	[PC_INPUT, "Shop PC keys and mouse"]]
 const LAYOUT_PATH := "res://default_bus_layout.tres"

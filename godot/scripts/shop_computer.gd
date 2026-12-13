@@ -453,6 +453,10 @@ func build_board() -> void:
 		side.add_child(accept)
 
 func build_bench() -> void:
+	if not jobs.checkout.is_empty():
+		content.add_child(text("PAYMENT DUE   $%d" % jobs.checkout.result.amount, 24, BRIGHT))
+		content.add_child(text("MEET THE CUSTOMER AT THE REGISTER LEFT OF THE HATCH.", 16))
+		return
 	content.add_child(text("MY BENCH", 20, BRIGHT, true))
 	if not jobs.last_result.is_empty():
 		var result: Dictionary = jobs.last_result
@@ -647,7 +651,7 @@ func product_card(store: Node, id: String) -> PanelContainer:
 	if upgraded: status = "UPGRADED"
 	elif store.equipment.has(piece) and owned: status = "IN THE SHOP" if store.is_available(id) else "IN STORAGE"
 	elif owned and status == "": status = "OWNED"
-	inner.add_child(text("$%d%s" % [item.price, "  /  " + status if status != "" else ""], 14, PHOSPHOR, true))
+	inner.add_child(text("$%d%s" % [store.price(id), "  /  " + status if status != "" else ""], 14, PHOSPHOR, true))
 	var blurb := wrapped(item.description, 12, SHOT_SIZE.x, DIM)
 	blurb.custom_minimum_size.y = 50
 	blurb.size_flags_vertical = Control.SIZE_EXPAND_FILL

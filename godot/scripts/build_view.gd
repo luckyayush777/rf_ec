@@ -297,7 +297,7 @@ func update_pointer() -> void:
 		square = Starter.expansion_at(shop.expansion_squares, at)
 		square_valid = Starter.expansion_fits(shop.expansion_squares, square)
 		show_ghost(square, GOOD if square_valid else BAD)
-		ghost_label.text = "%s\n$%d" % [size_text(), shop.CATALOG[shop.EXPANSION].price]
+		ghost_label.text = "%s\n$%d" % [size_text(), shop.price(shop.EXPANSION)]
 		ghost_label.global_position = Vector3(square.get_center().x, Starter.FLOOR_Y + 0.2, square.get_center().y)
 		ghost_label.show()
 	else:
@@ -424,7 +424,7 @@ func refresh_panel() -> void:
 	list.add_child(UI.label("Funds: " + shop.money_text(), 14, MUTED))
 	section("FLOOR")
 	var block: String = shop.expansion_block()
-	list.add_child(wrapped("Expansion square, %s, $%d. %d of %d built." % [size_text(), shop.CATALOG[shop.EXPANSION].price, shop.expansions, Starter.MAX_EXPANSIONS], MUTED))
+	list.add_child(wrapped("Expansion square, %s, $%d. %d of %d built." % [size_text(), shop.price(shop.EXPANSION), shop.expansions, Starter.MAX_EXPANSIONS], MUTED))
 	var expand := UI.button("STOP PLACING" if mode == "expansion" else "PLOP DOWN EXPANSION", 14, WARM)
 	expand.name = "BuildExpansion"
 	expand.disabled = block != "" and mode != "expansion"

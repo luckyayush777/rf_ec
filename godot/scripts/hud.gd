@@ -856,6 +856,9 @@ func update_reticle(hit: Dictionary, tools: Node, inspection: Node, service: Nod
 	match action:
 		"seated": prompt = "[Hold LMB + move] rock the card in its slot   [E] remove GPU"
 		"computer": prompt = "[E] use the shop computer"
+		"register": prompt = "[E] use the cash register"
+		"cash": prompt = "[E] take cash and open the register"
+		"card": prompt = "[E] take card and open the reader"
 		"delivery_box": prompt = "[E] open the box"
 		"parcel": prompt = "[E] pick up the parcel"
 		"empty_box": prompt = "[E] pick up the empty box and move it aside"

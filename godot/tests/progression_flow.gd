@@ -280,6 +280,12 @@ func run() -> void:
 	expect(shop.purchase("queue-display") and shop.begin_placement("queue-display"), "Could not purchase/place the queue display")
 	expect(not shop.preview_at(Vector3(25, -4.5, 2.3)), "Queue display could block the test station's working aisle")
 	expect(shop.preview_at(Vector3(14.5, -4.5, -14)) and shop.finish_placement(), "Queue display did not fit its floor spot")
+	expect(shop.price("electric-screwdriver") == 150 and shop.price("screw-plate") == 600, "Wrong power tool prices")
+	var wallet: int = jobs.balance
+	shop.set_unlimited(false)
+	jobs.balance = 149
+	expect(not shop.can_afford(shop.EXPANSION), "First expansion too cheap")
+	jobs.balance = 1050
 	# Shop expansion: in build view a square as wide as the starter room is long plops down flush
 	# against the floor; the wall between is knocked through.
 	expect(not shop.purchase("shop-expansion") and shop.expansions == 0, "An expansion was bought without being put down")
@@ -297,6 +303,7 @@ func run() -> void:
 	await aim(bench, Vector3(-2, -4.5, -3))
 	await capture("progression-build-view-expansion")
 	await plan_click(bench, Vector3(-2, -4.5, -3))
+	expect(jobs.balance == 900 and shop.purchases.front().paid == 150 and shop.price(shop.EXPANSION) == 300, "Wrong first expansion charge or second quote")
 	expect(shop.expansions == 1 and shop.expansion_squares[0].is_equal_approx(left_square), "Clicking did not build the square")
 	expect(shop.place_audio.playing and shop.place_audio.pitch_scale < 0.9, "The expansion was built without a heavier build thud")
 	expect(build.mode == "", "Build view kept offering squares after building one")
@@ -316,10 +323,14 @@ func run() -> void:
 	await aim(bench, Vector3(20, -4.5, -25))
 	expect(build.square.is_equal_approx(Rect2(7, -42.5, 26, 26)) and build.square_valid, "The back square did not snap to the window wall: %s" % build.square)
 	await plan_click(bench, Vector3(20, -4.5, -25))
+	expect(jobs.balance == 600 and shop.purchases.front().paid == 300 and shop.price(shop.EXPANSION) == 600, "Wrong second expansion charge or third quote")
 	await create_timer(0.6).timeout
 	build.set_mode("expansion")
 	await plan_click(bench, Vector3(-28, -4.5, -3))
 	await create_timer(0.6).timeout
+	expect(jobs.balance == 0 and shop.purchases.front().paid == 600, "Wrong third expansion charge")
+	jobs.balance = wallet
+	shop.set_unlimited(true)
 	expect(shop.expansions == 3 and shop.owns("shop-expansion"), "Three squares could not be built: %s" % [shop.expansion_squares])
 	build.set_mode("expansion")
 	expect(build.mode == "" and not shop.build_expansion(Rect2(-41.5, -42.5, 26, 26)), "More than the available expansions were built")

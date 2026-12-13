@@ -6,7 +6,7 @@ Developed and checked with **Godot 4.7.2**, using **GDScript and the Compatibili
 
 ## Implemented
 
-- **Repair jobs**: play opens on an empty bench. Take a job on the shop computer's internal portal; someone from the customer's household walks the card up the garden path to the delivery hatch under the window (a different person every time), while a tech's card comes by courier through the trade slot beside the hatch a few seconds later. When you return a customer's card, the same person comes back for it. Carry it to the repair desk, open it, diagnose and fix the card, then return it from the portal to get paid. Every return gets a quality report; techs rate it (working, on time, late costs double) and good repairs build a shared tech reputation that brings a new tech shop into your network every five. Some customers want a mod instead: their fan shroud resprayed in the colour and finish they ask for, with a spray gun you load by clicking its cup (red, green, blue, white, black) and knob (matte or gloss). A tech's card needs only the tools for its tagged faults; a customer's needs a test bench, from the $150 budget rig up to the $400 testing station. See [Repair jobs](#repair-jobs), [Resprays](#resprays) and [Tech reputation](#tech-reputation).
+- **Repair jobs**: play opens on an empty bench. Take a job on the shop computer's internal portal; someone from the customer's household walks the card up the garden path to the delivery hatch under the window (a different person every time), while a tech's card comes by courier through the trade slot beside the hatch a few seconds later. When you return a customer's card, the same person comes back for it. Carry it to the repair desk, open it, diagnose and fix the card, then return it from the portal and take customer payments at the register. Every return gets a quality report; techs rate it (working, on time, late costs double) and good repairs build a shared tech reputation that brings a new tech shop into your network every five. Some customers want a mod instead: their fan shroud resprayed in the colour and finish they ask for, with a spray gun you load by clicking its cup (red, green, blue, white, black) and knob (matte or gloss). A tech's card needs only the tools for its tagged faults; a customer's needs a test bench, from the $150 budget rig up to the $400 testing station. See [Repair jobs](#repair-jobs), [Resprays](#resprays) and [Tech reputation](#tech-reputation).
 - **The neighbourhood and the megacorp**: customers are households on a map. Each starts red with a broken card and turns yellow or green by how satisfied the repair left it (price against their quote, and how many days it took). Enough happy households open the next zone and its customers. Locked zones are turf of the megacorp CSI, which starts gluing its cards' screws shut; soften the glue with the heat gun and suck it off with the suction pen. N shows the map; a wall screen for it is sold in the shop. See [The neighbourhood and the megacorp](#the-neighbourhood-and-the-megacorp).
 - **The view outside and the time of day**: the shop sits at the top of a flower meadow in a cozy alpine valley. A three-bay window in the right wall looks past soft pines and a wooden fence, down to a lake and a village on the far shore, over pine-forested hills to snow-capped mountains and a hazy skyline. The sky follows the shop clock: morning, a western sunset straight out of the window, then a night of stars, moon and lit village windows. Afternoon sun throws a window-shaped patch into the room; at night the room dims and the workshop lamps turn warmer. Leaving through the front door ends the day. See [Day and night](#day-and-night).
 - Rounded, stylized 710 / 2GB DDR3 GPU with rounded fins and larger capacitors/screw heads, retaining its original component hierarchy and 12 separate worn-pad residue meshes. Delivered cards use one of three consistent brand palettes: **Lotac** (teal, cream and orange), **Vsus** (navy and mint), or **CSI** (charcoal, plum and red). Each brand has matching printed retail packaging; components, specifications and repair behaviour are shared.
@@ -41,7 +41,7 @@ Developed and checked with **Godot 4.7.2**, using **GDScript and the Compatibili
 - Screwdriver, blowers and cleaning jingles share a sound toggle; see [asset credits](ASSET_CREDITS.md).
 - **Repair status overlay** (debug builds, developer aid): expand **Escape → Dust & diagnostics** and switch on **Repair status overlay**; the choice is remembered. It lists the Job (including the rolled faults the customer only hints at, or the colour of a respray), then Dust, Thermal paste, Fan bearing, Respray (on a respray card), Assembly and the live Test run readout, each red (broken or untouched), yellow (in progress) or green (done), with hidden truth such as paste contact percentage. It stays visible during play and above focus views.
 - **Repair speeds (debug)**: expand **Escape → Repair speeds** and adjust **Dust clearing**, **IPA wiping**, **Paste scraping** or **Glue suction**, and **Glue stays soft** (how many seconds heated megacorp glue stays soft, 10-180 s, default 60). Each multiplier ranges from 0.1x to 20x; 1x is the original speed and higher values remove material faster. Changes apply immediately and persist in `tuning/repair_speeds.cfg`. **Reset repair speeds to 1x** restores the baseline (and 60 s for the glue). Dust affects both blowers; IPA affects paste residue and fan-shaft gunk. Brush sizes, scrape-before-wipe rules and paste application stay the same. Player mode and exported builds use the saved rates. Automated fixtures start at 1x regardless of the saved tuning.
-- **Sound mix**: expand **Escape → Sound** for a Master slider and one slider per sound (fan quiet/loud loops, bearing grind, air blower motor, Dev blower air, screwdriver, clean jingle, GPU seating, part reattached (work done), fan cable plug, monitor button, racing game, sticker peel, spudger scrape, IPA wipe, paste squeeze, bearing oil drop, heat gun, suction pen, spray paint hiss, payment ka-ching, tip motif, unboxing, card set down, delivery hatch shutter, equipment placed, shop PC keys and mouse), from silent to 200%. Changes apply live. Run from the editor, they save into `default_bus_layout.tres`, so they can be committed and are also editable in the editor's bottom **Audio** tab; exported builds save them to user settings.
+- **Sound mix**: expand **Escape → Sound** for a Master slider and one slider per sound (fan quiet/loud loops, bearing grind, air blower motor, Dev blower air, screwdriver, clean jingle, GPU seating, part reattached (work done), fan cable plug, monitor button, racing game, sticker peel, spudger scrape, IPA wipe, paste squeeze, bearing oil drop, heat gun, suction pen, spray paint hiss, payment ka-ching, card swipe, tip motif, unboxing, card set down, delivery hatch shutter, equipment placed, shop PC keys and mouse), from silent to 200%. Changes apply live. Run from the editor, they save into `default_bus_layout.tres`, so they can be committed and are also editable in the editor's bottom **Audio** tab; exported builds save them to user settings.
 - Service-rule evaluator, exercised against 1,024 checked-in expected decisions and used by the live cable/screw controller.
 
 ## Controls
@@ -196,10 +196,10 @@ usual one:
      and only leave a note such as "fix it". You diagnose the card and bill them; the board
      shows their quote and when they want it back, and their satisfaction colours their home.
      Some customers want a [respray](#resprays) instead of a repair.
-2. **Fetch and unbox it.** A customer brings their own card: one of the household, rolled
-   fresh for every job (woman or man, a name to match, one of nine hairdos, any hair colour
-   from black to the odd bold dye, maybe a beard, their own clothes), comes in through the
-   yard gate with the box in both hands and trudges up the stepping stones, shoulders dropped
+2. **Fetch and unbox it.** Your first customer arrives with their child. Some families
+   return together on future jobs. Other households send a different visitor each time.
+   The child gets a turn to speak and waves on a happy collection. The adult comes through
+   the yard gate with the box in both hands and trudges up the stepping stones, shoulders dropped
    and looking sad. The roller shutter on the delivery hatch under the right-wall window
    rattles up as they come through the gate. They ring the counter bell, say what is wrong in
    a speech bubble, set the box on the outer ledge and push it in onto the counter, sigh, and
@@ -219,18 +219,24 @@ usual one:
    signs: runs hot, roars and shows coloured sparkles: dust. Slows down after warming
    up, with no artifacts: dried paste. Grinding: the fan bearing. A customer's note says
    nothing useful, so you diagnose the card yourself.
-4. **Return it** from **My bench** once it is reassembled, with its fan cable
-   connected, and set down. The courier takes it. If nothing is wrong with the card,
-   a tech pays the posted price and a customer pays your bill (plus any tip) and scores their
-   satisfaction. Otherwise they report what is still wrong and pay nothing (a customer's
-   satisfaction is also one of five). This includes problems you caused, such as refitting the
-   heatsink over too little paste.
-5. **They collect it.** A tech's card goes with the courier. A customer's goes back in its
-   retail box, waiting on the hatch counter, and the same person who brought it walks back up
-   the path. As they reach the window the box slides out onto the ledge, and they ring, say
-   how they found the job and take it. A card still broken gets a grumpy face and a
-   complaint, a three-star job a neutral one, and four or five stars a beaming smile. A job
-   accepted while someone is collecting waits until the shutter is down again.
+4. **Return it** from **My bench** once it is reassembled, plugged back together and
+   set down. A tech pays the posted price immediately for a working card and uses the
+   courier. A customer comes back to the hatch. A faulty card earns no payment.
+5. **Take payment.** Leave the computer and click the cash or card on the counter.
+   You can also aim at the register to the left of the hatch and press **E**.
+   The total includes the tip. The bill stays fixed while the customer waits.
+   - **Cash** — Click the matching slot for each bill in hand. The drawer holds
+     **$1, $2, $5, $10, $20 and $50** bills. Once the customer's money is filed,
+     click those same stacks to count out change. Right-click or **Undo** returns
+     the last bill. **Clear** puts all the change back. Click **Give change**.
+   - **Card** — Drag the card all the way to the right through the reader. Enter
+     the whole-dollar total with the keypad or keyboard and press **Charge** or **Enter**.
+   - **Esc** lets you step away. Reopen the register to resume, including after a save
+     and load. The customer waits until the change or charge is exact.
+6. **Hand back the GPU.** After payment, the register rings and the carton slides
+   onto the ledge for collection. The wallet, receipt and rating update together.
+   A three-star job gets a neutral face and four or five stars a smile. A card still
+   broken goes straight to an unpaid collection and earns a complaint.
 
 The bench holds **one card** at a time (`MAX_QUEUE` in `scripts/repair_jobs.gd`). The
 **job-queue display**, available for $120 in the PC shop, shows each slot with its
@@ -264,11 +270,11 @@ An exterior-fan-cleaning referral always remains available for $25 and needs onl
 
 Use the PC and press **F4** for **Bench Supply**, or click its Shop tab. Scroll the page; Tools, Equipment and Workshop select departments. In developer mode **Unlimited funds** starts on. Switch it off to have purchases subtract from your wallet; player mode has no switch and always pays. Prices are provisional; purchases are kept in saved games.
 
-- Tools: air blower $35 (already owned), screwdriver $30, electric screwdriver $55 (three times faster, does every screwdriver job), magnetic screw plate $45 (stick it on the fan shroud in focus and all four fan screws come out at once; refitting still takes a screwdriver), spudger $12, IPA kit $18, paste syringe $25, fan oiler $20, loupe $45, thermal camera $175, heat gun $40, suction pen $30, spray gun $15, and Dev blower $500 in development builds. Hand tools fill their roll pockets; the thermal camera, heat gun and spray gun arrive on their own bench stands. Consumable refills (and every paint) are included for now.
+- Tools: air blower $35 (already owned), screwdriver $30, electric screwdriver $150 (three times faster, does every screwdriver job), magnetic screw plate $600 (removes four screws together), spudger $12, IPA kit $18, paste syringe $25, fan oiler $20, loupe $45, thermal camera $175, heat gun $40, suction pen $30, spray gun $15, and Dev blower $500 in development builds. Hand tools fill their roll pockets; the thermal camera, heat gun and spray gun arrive on their own bench stands. Consumable refills (and every paint) are included for now.
 Every item has a card with a product shot; hover a card to turn the item on its turntable.
 
 - Equipment: budget test rig $150 (the test board on an old tabletop over two plywood crates; its monitor shows the picture and frame rate but no temperature or clock), testing station $400 (compact table, board and a monitor with the sensor readout), and queue display $120. The two test benches are one piece: buying the station over the rig **UPGRADES** it where it stands (legs instead of crates, the full readout), and the rig's card then shows **UPGRADED**. Bought equipment waits in storage. **PLACE** (or **MOVE** once placed) opens build view holding it.
-- Workshop: lighting $150 and paint/bench refinishing $250 improve the starter room. The neighbourhood map screen ($90) goes up on the window wall beside the window, between it and the front corner. **Shop expansion** ($600 each, three squares) is bought in build view: **BUILD** opens it ready to plop one down.
+- Workshop: lighting $150 and paint/bench refinishing $250 improve the starter room. The neighbourhood map screen ($90) goes up on the window wall beside the window, between it and the front corner. **Shop expansion** ($150, then $300, then $600) is bought in build view: **BUILD** opens it ready to plop one down.
 
 ### Build view
 
@@ -277,6 +283,8 @@ Press **B** with empty hands (or use BUILD / PLACE / MOVE on the website) to loo
 - **Expansions:** click **PLOP DOWN EXPANSION** in the side panel. A 5.2 x 5.2 m square (as wide as the starter room is long) follows the mouse, snapping flush against the existing floor behind or left of the shop and to its corners. Green means it fits; click to buy and build it. The wall between is knocked through under a lintel, and the new floor has its own walls, ceiling and lamp. Squares stay behind the front wall and left of the window, one row deep behind the shop.
 - **Equipment:** click a placed piece (or **MOVE** in the panel) to pick it up. The repair desk and shop computer move the same way but stay in the shop (no stash); clear the desk first (card refitted, tools put away, test station empty) and everything on it rides along. Each workstation keeps standing room clear in front of it. Move the mouse to a clear spot, **R** rotates and click places it on a green footprint. **X** (or **STASH**) puts it back in storage; stored pieces are listed with **PLACE**. The door, hatch, other furniture, you and the station's working aisle must remain clear. Empty the test station before moving it.
 - **WASD** / middle drag pans, the wheel zooms, **Esc**, **Q** or right-click steps back, and **B** returns to first person.
+
+**Magnetic screw plate** opens in focus when you click the GPU with the tool equipped. Click the fan shroud to remove all four fan screws. For the rear screws, first unplug the fan cable by hand. Equip the plate, use **Flip part** to see the back, then click the back plate to place the tool. Hold the left mouse button on either end of the tool and drag outward until it clicks. All four screws come out automatically. Release early to retract and try again. Clear any glue first. Use a screwdriver for individual screws and refitting.
 
 Start with the **$25 exterior fan clean**; it needs only the blower and always replenishes. A tech has already tested their card and tagged its faults, so it needs only the tools for those: the screwdriver for an internal dust clean ($40), the IPA kit and oiler for a dry bearing ($45), the spudger, IPA kit and syringe for dried paste ($60). A respray needs the screwdriver and spray gun. Customers' cards are diagnosed here, on a placed test bench (rig or station) with the thermal camera. A megacorp card glued shut also needs the heat gun and suction pen. Buying a bench without placing it does not unlock its jobs.
 
@@ -624,7 +632,7 @@ For request-to-owner navigation, see [the task router](../AGENTS.md#task-router)
 | `scripts/gpu_bearing.gd`, `shaders/shaft_gunk.gdshader` | Fan sleeve bearing: runtime bearing boss, struts and shaft, hub-sticker peel, rotor pull/refit, shaft gunk wipe, oil drops and the dry/serviced state. |
 | `scenes/shop_interior.tscn`, `scripts/shop_interior.gd` | Imported workshop shell and props, editor-visible layout conversion and cutaway visibility; in play, the right-wall window (wall pieces, frame, glazing, hatch counter, trade slot opening) and the clickable front door. |
 | `scripts/delivery_window.gd` | The delivery hatch: roller shutter, recorded opening and closing sounds, and the parcel's arrival onto the counter, carried up by the customer; the trade slot's chute and flap, through which a tech's parcel rolls in a few seconds after their job is accepted; the retro cash register (`models/cash-register.md`) on the counter's back bay. |
-| `scripts/visitor.gd` | The neighbours at the hatch: rolling a random person per job, dressing them from the low-poly kit in `assets/visitor.glb` (see [visitor authoring](../models/visitor.md)), their faces (sad, happy, neutral, grumpy), the walk up the stepping stones, the speech bubble, handing a parcel over and taking a parcel back, and leaving round the side; lit by the day cycle. |
+| `scripts/visitor.gd` | The neighbours at the hatch: choosing solo visitors or a returning parent and child, dressing them from the low-poly kit in `assets/visitor.glb` (see [visitor authoring](../models/visitor.md)), their faces (sad, happy, neutral, grumpy), the walk up the stepping stones, the speech bubble, handing a parcel over and taking a parcel back, and leaving round the side; lit by the day cycle. |
 | `scripts/outdoor_scenery.gd`, `shaders/scenery.gdshader`, `shaders/water.gdshader`, `shaders/sky_backdrop.gdshader` | The alpine valley view: loads the Blender landscape (`assets/outdoor-scenery.glb`), assigns its materials and day/night lighting; sky dome with skyline, sky, sun, moon, stars and clouds. |
 | `scripts/day_cycle.gd` | Time of day from the shop clock: sky and scenery lighting, the window sunbeam, room dimming at night, and the end-of-day fade to 09:00 the next morning. |
 | `scripts/workbench.gd` | Startup, controller wiring, input arbitration, desk alignment, placement obstacles and jaw motion. |

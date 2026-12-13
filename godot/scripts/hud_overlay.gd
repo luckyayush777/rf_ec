@@ -92,7 +92,10 @@ func refresh_bar() -> void:
 	funds_tag.visible = bench.shop != null and bench.shop.unlimited_funds
 	clock.text = RepairJobs.clock_text(jobs.shop_minutes)
 	var job: Dictionary = jobs.active()
-	if job.is_empty():
+	if not jobs.checkout.is_empty():
+		job_label.text = "Payment due   $%d" % jobs.checkout.result.amount
+		job_detail.text = "%s  ·  %s" % [jobs.checkout.result.customer, jobs.checkout.method.to_upper()]
+	elif job.is_empty():
 		job_label.text = "No job on the bench"
 		job_detail.text = "Take one at the shop computer"
 	else:
@@ -126,11 +129,15 @@ func board_text() -> String:
 func hatch_text() -> String:
 	var window: Node3D = bench.delivery_window
 	if window == null: return ""
+	if not bench.jobs.checkout.is_empty():
+		return "Use the register left of the hatch" if bench.jobs.checkout_ready() else "Customer coming to pay"
 	var job: Dictionary = bench.jobs.active()
 	var location: String = bench.delivery_box.location
 	if location == "sill" and not job.is_empty():
 		return "Parcel waiting at the " + ("trade slot" if bench.jobs.is_tech(job) else "hatch")
 	if location == "outside" and window.visitor_coming(): return "%s is walking up to the hatch" % job.get("customer", "A customer")
+	if location == "outside" and window.state in ["handing", "sliding"] and not job.get("person", {}).is_empty():
+		return "A family is at the hatch" if job.person.has("child") else "A customer is at the hatch"
 	if location == "outside" and not job.is_empty(): return "Courier on the way to the trade slot"
 	if window.collecting(): return "A customer is collecting at the hatch"
 	return ""

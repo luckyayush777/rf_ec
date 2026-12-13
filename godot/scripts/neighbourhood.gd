@@ -164,7 +164,9 @@ func next_unlock() -> Dictionary:
 ## Where homes stand and who lives there come from ZONES, so moving them never breaks a save.
 func save_state() -> Dictionary:
 	var saved := {}
-	for entry in homes: saved[entry.id] = {"state": entry.state, "stars": entry.stars, "visits": entry.visits.duplicate(true)}
+	for entry in homes:
+		saved[entry.id] = {"state": entry.state, "stars": entry.stars, "visits": entry.visits.duplicate(true)}
+		if entry.has("parent"): saved[entry.id].parent = entry.parent.duplicate(true)
 	return {"unlocked": unlocked, "homes": saved}
 
 ## Applies saved households over the fresh ones; ids the map no longer has are skipped. A
@@ -180,6 +182,7 @@ func load_state(data: Dictionary) -> void:
 			entry.state = state_for(entry.stars)
 		if values.get("state", "") in [RED, YELLOW, GREEN]: entry.state = values.state
 		entry.visits = values.get("visits", entry.visits)
+		if values.has("parent"): entry.parent = values.parent.duplicate(true)
 	unlocked = clampi(data.get("unlocked", unlocked), 1, ZONES.size())
 	while unlocked < ZONES.size() and ready_to_open(unlocked): unlocked += 1
 

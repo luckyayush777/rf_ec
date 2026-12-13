@@ -115,12 +115,15 @@ func run() -> void:
 	expect(labels.any(func(text): return text.begins_with("REGULAR:") and person.first.to_upper() in text), "The job board did not mark the regular")
 	await bring_in(bench, again)
 	var second: Dictionary = again.person
-	expect(second.hair != person.hair and second.hair_colour != person.hair_colour, "The household sent someone with the same hair again")
+	if person.has("child"):
+		expect(second == person, "The returning parent or child changed appearance")
+	else:
+		expect(second.hair != person.hair and second.hair_colour != person.hair_colour, "The household sent someone with the same hair again")
 
 	# A fixed card goes back: a happy face.
 	bench.cleaning.celebrated = true
 	hurry(bench, true)
-	result = jobs.return_card()
+	result = await preload("res://tests/pay_customer.gd").settle(jobs, jobs.return_card())
 	expect(result.paid and result.stars >= 4, "The fixed card was not paid and rated well (%s stars)" % result.get("stars", 0))
 	collector = hatch.collector
 	expect(collector != null and collector.person == second and collector.mood == "happy", "The happy customer did not come to collect")

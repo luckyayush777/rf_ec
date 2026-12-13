@@ -6,6 +6,9 @@ plus the electric screwdriver (after `references/electric_screwdriver_ref.webp`)
 the magnetic screw plate, added by `scripts/blender/add_power_tools.py`. The plate's
 four `Bit`/`Tip` pairs sit on the fan screw pattern (0.93 either side of centre, in card
 units) with their origins on their axes, numbered like `fan-screw-1..4`; keep both.
+In focus, `bench_closeup.gd` resizes the deck from this 1.86 pitch and positions
+each numbered magnet, face, bit and tip at its matching screw seat in the selected
+fan or rear pattern. Keep those node names and the plate origin intact.
 It shares the screwdriver's rounded edges, charcoal grips and ivory accents,
 with individual body colours. The screwdriver keeps its separate source.
 

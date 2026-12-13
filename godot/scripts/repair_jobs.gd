@@ -157,6 +157,9 @@ var techs := TechReputation.new()
 var megacorp_glue := false
 ## The last customer rolled, so the next one looks different.
 var last_person := {}
+## Frozen invoice and register inputs. No wallet or ledger entry until the till confirms.
+var checkout := {}
+const DENOMINATIONS := [1, 2, 5, 10, 20, 50]
 ## LADDER cards not posted yet; the board takes these before rolling.
 var ladder_left: Array = []
 var kaching_audio: AudioStreamPlayer
@@ -228,7 +231,7 @@ func post_board() -> void:
 ## and they come in with the same dust. With `ladder`, LADDER's cards come first. Only between
 ## jobs, so nothing on the bench is lost.
 func reseed(value: int, ladder := false) -> bool:
-	if not queue.is_empty(): return false
+	if not queue.is_empty() or not checkout.is_empty(): return false
 	rng.seed = value
 	bench.cleaning.dust_rng.seed = value
 	brand_bag.clear()
@@ -414,7 +417,7 @@ func active() -> Dictionary:
 	return queue[0] if not queue.is_empty() else {}
 
 func bench_full() -> bool:
-	return queue.size() >= MAX_QUEUE
+	return queue.size() >= MAX_QUEUE or not checkout.is_empty()
 
 ## The first customer's card (FIRST_PRICE): a household's exterior fan clean, needing only the
 ## starter blower, at a fixed price that is also the quote.
@@ -427,7 +430,7 @@ func make_first_customer() -> Dictionary:
 ## A new game's opening: the first customer is already coming up the garden path with their card,
 ## accepted for the player. Only on an empty bench with nothing returned yet.
 func welcome() -> void:
-	if not queue.is_empty() or not ledger.is_empty(): return
+	if not queue.is_empty() or not ledger.is_empty() or not checkout.is_empty(): return
 	var job := make_first_customer()
 	job.state = "boxed"
 	job.accepted_at = shop_minutes
@@ -455,6 +458,9 @@ func missing_equipment(job: Dictionary) -> Array[String]:
 	return missing
 
 func accept(id: int) -> bool:
+	if not checkout.is_empty():
+		notice.emit("Finish the customer payment at the register first.")
+		return false
 	if bench_full():
 		notice.emit("The bench is full. Return the current card before taking another job.")
 		return false
@@ -500,11 +506,16 @@ func pack(job: Dictionary, drop := true) -> void:
 	box.deliver("JOB #%d  /  %s\n710  /  2GB DDR3\nANTI-STATIC PACKED" % [job.id, job.customer], job.brand,
 		fault_labels(job.faults) if tech else [], "" if tech else job.complaint, job.get("signature", ""), drop)
 
-## A customer's household sends one of its members with the card: a random person, never the
-## spitting image of the last one, named with the household's family name.
+## The welcome family and a third of the other homes come as a pair. Keep the same
+## pair for repeat business. Give the child a separate RNG so it doesn't reroll jobs.
 func roll_person(job: Dictionary) -> void:
 	var household := neighbourhood.home(job.get("home", ""))
 	job.person = Visitor.roll_person(rng, household.get("family", ""), last_person)
+	if household.has("parent"):
+		job.person = household.parent.duplicate(true)
+	elif not household.is_empty() and (job.get("first", false) or household.id.hash() % 3 == 0):
+		job.person.child = Visitor.school_child(job.person)
+		household.parent = job.person.duplicate(true)
 	last_person = job.person
 	if not household.is_empty(): job.customer = job.person.name
 
@@ -611,6 +622,7 @@ static func persists(kind: String) -> String:
 ## Empty when the card can go back; otherwise what still has to happen first.
 func return_block() -> String:
 	var job := active()
+	if not checkout.is_empty(): return "Finish the payment at the register."
 	if job.is_empty(): return "There is no card on the bench."
 	if job.state != "bench": return "Unbox the card first."
 	if busy: return "Wait for the card to settle."
@@ -647,7 +659,6 @@ func return_card() -> Dictionary:
 	var quality := Quality.assess(left, days, EXPECTED_DAYS)
 	var stars := 0
 	var tip := 0
-	var opened: Array[String] = []
 	var joined: Array = []
 	if is_tech(job):
 		var verdict := TechReputation.rate(quality)
@@ -659,18 +670,11 @@ func return_card() -> Dictionary:
 		stars = rating.stars
 		tip = rating.tip
 		if paid: feedback = ("Looks brilliant! " if is_respray(job) else "Works perfectly! ") + " ".join(rating.remarks)
-		if job.home != "":
-			var person: Dictionary = job.get("person", {})
-			opened = neighbourhood.record(job.home, stars, {"day": day(), "name": person.get("first", job.customer),
-				"faults": ["paint"] if is_respray(job) else job.faults, "fixed": paid, "stars": stars})
 	amount += tip
-	balance += amount
-	if amount > 0: play_payment(tip > 0)
-	last_result = {"id": job.id, "source": job.source, "customer": job.customer, "brand": job.brand, "model": job.model,
+	var result := {"id": job.id, "source": job.source, "customer": job.customer, "brand": job.brand, "model": job.model,
 		"paid": paid, "amount": amount, "tip": tip, "left": left, "faults": job.faults, "feedback": feedback, "stars": stars,
 		"bill": invoice, "materials": job.bom.lines(), "labor_minutes": labor, "turnaround": turnaround, "days": days,
 		"home": job.get("home", ""), "quality": quality}
-	ledger.push_front(last_result)
 	last_refusal = ""
 	bench.cleaning.end()
 	bench.gpu.visible = false
@@ -679,13 +683,108 @@ func return_card() -> Dictionary:
 	var collecting := false
 	var hatch: Node3D = bench.get("delivery_window")
 	if hatch != null and not is_tech(job) and not job.get("person", {}).is_empty():
-		var says: String = feedback if paid else "Hm. " + feedback
-		collecting = hatch.collect(job.person, mood_for(paid, stars), says, job.brand)
-	var message := "Job #%d returned to %s. %s%s%s%s" % [job.id, job.customer,
-		"Paid $%d." % amount if paid else "They say %s. No payment." % said,
+		if paid and amount > 0:
+			# Keep tender selection independent of board and tip rolls.
+			var roll := ("%s/%d/%s" % [rng.seed, job.id, job.customer]).hash()
+			var cash := roll % 2 == 0
+			var unit: int = [5, 10, 20, 50][(roll >> 1) % 4]
+			var tender := amount + unit - amount % unit if cash else 0
+			checkout = {"result": result, "person": job.person, "first": job.get("first", false),
+				"day": day(), "respray": is_respray(job), "method": "cash" if cash else "card",
+				"tender": tender, "taken": false, "incoming": bills_for(tender), "stored": [],
+				"change": [], "swiped": false, "digits": ""}
+			changed.emit()
+			notice.emit("%s is coming to pay $%d. Meet them at the register left of the hatch." % [job.customer, amount])
+			return {"pending": true, "id": job.id, "paid": false}
+		collecting = hatch.collect(job.person, mood_for(paid, stars), "Hm. " + feedback, job.brand)
+	return post_return(result, job.get("person", {}), day(), is_respray(job), job.get("first", false), joined, collecting)
+
+func checkout_ready() -> bool:
+	return not checkout.is_empty() and bench.delivery_window.pickup == "paying"
+
+static func bills_for(amount: int) -> Array:
+	var notes := []
+	for i in range(DENOMINATIONS.size() - 1, -1, -1):
+		var bill: int = DENOMINATIONS[i]
+		while amount >= bill:
+			notes.append(bill)
+			amount -= bill
+	return notes
+
+func change_total() -> int:
+	var total := 0
+	for note in checkout.get("change", []): total += note
+	return total
+
+## A slot receives the bill in hand first. Once all bills are filed the same slot
+## supplies change. Only the net payment ever reaches the wallet.
+func register_action(action: String, value := 0) -> bool:
+	if not checkout_ready(): return false
+	var sale := checkout
+	if action == "take":
+		if sale.taken: return false
+		sale.taken = true
+		bench.delivery_window.tender.hide()
+		return true
+	if not sale.taken: return false
+	if sale.method == "cash":
+		if not sale.incoming.is_empty():
+			if action != "note" or value != sale.incoming.front(): return false
+			sale.stored.append(sale.incoming.pop_front())
+			return true
+		match action:
+			"note":
+				if value not in DENOMINATIONS or change_total() >= sale.tender: return false
+				sale.change.append(value)
+			"undo": sale.change.pop_back()
+			"clear": sale.change.clear()
+			"confirm":
+				if change_total() != sale.tender - sale.result.amount: return false
+			_: return false
+	else:
+		if action == "swipe" and not sale.swiped:
+			sale.swiped = true
+			bench.delivery_window.play_swipe()
+			return true
+		if not sale.swiped: return false
+		match action:
+			"digit":
+				if value < 0 or value > 9 or sale.digits.length() >= 8: return false
+				sale.digits += str(value)
+			"undo": sale.digits = sale.digits.left(-1)
+			"clear": sale.digits = ""
+			"confirm":
+				if sale.digits.to_int() != sale.result.amount: return false
+			_: return false
+	if action == "confirm":
+		last_refusal = ""
+		checkout = {}
+		sale.result.method = sale.method
+		if sale.method == "cash":
+			sale.result.received = sale.stored
+			sale.result.change = sale.change
+		bench.delivery_window.finish_payment(sale.result)
+		post_return(sale.result, sale.person, sale.day, sale.respray, sale.first, [], false)
+	return true
+
+func post_return(result: Dictionary, person: Dictionary, visit_day: int, respray: bool, first: bool, joined: Array, collecting: bool) -> Dictionary:
+	var opened: Array[String] = []
+	var paid: bool = result.paid
+	var stars: int = result.stars
+	var amount: int = result.amount
+	var tip: int = result.tip
+	if not is_tech(result) and result.home != "":
+		opened = neighbourhood.record(result.home, stars, {"day": visit_day, "name": person.get("first", result.customer),
+			"faults": ["paint"] if respray else result.faults, "fixed": paid, "stars": stars})
+	balance += amount
+	if amount > 0: play_payment(tip > 0)
+	last_result = result
+	ledger.push_front(last_result)
+	var message := "Job #%d returned to %s. %s%s%s%s" % [result.id, result.customer,
+		"Paid $%d." % amount if paid else "They say %s No payment." % result.feedback,
 		" Tipped $%d." % tip if tip > 0 else "",
-		(" Tech rating %d/5%s." % [stars, ", a good repair" if quality.good else ""]) if is_tech(job) else " Satisfaction %d/5." % stars if stars > 0 else "",
-		" %s is coming to the hatch to collect it." % job.person.first if collecting else ""]
+		(" Tech rating %d/5%s." % [stars, ", a good repair" if result.quality.good else ""]) if is_tech(result) else " Satisfaction %d/5." % stars if stars > 0 else "",
+		" %s is coming to the hatch to collect it." % person.first if collecting else ""]
 	for zone in opened:
 		message += " Word gets around: %s now trusts your bench, and its households will call. %s is not pleased." % [zone, Neighbourhood.MEGACORP]
 		while offers.size() < offer_count(): offers.append(make_job())
@@ -695,7 +794,7 @@ func return_card() -> Dictionary:
 		var referral := make_job([], "tech")
 		refer(referral, tech)
 		offers.append(referral)
-	if job.get("first", false) and paid: message += next_step()
+	if first and paid: message += next_step()
 	last_result.opened = opened
 	last_result.joined = joined.map(func(tech): return TechReputation.title(tech))
 	# After the refresh, so the room's status line keeps this news rather than its idle hint.
@@ -841,7 +940,7 @@ func save_state() -> Dictionary:
 	return {"balance": balance, "shop_minutes": shop_minutes, "labor_rate": labor_rate, "next_id": next_id,
 		"offers": offers.map(stored_job), "queue": queue.map(stored_job), "ledger": ledger.duplicate(true),
 		"last_result": last_result.duplicate(true), "brand_bag": brand_bag.duplicate(), "last_brand": last_brand,
-		"last_person": last_person.duplicate(), "ladder_left": ladder_left.duplicate(true),
+		"last_person": last_person.duplicate(), "checkout": checkout.duplicate(true), "ladder_left": ladder_left.duplicate(true),
 		"rng": [rng.seed, rng.state], "dust_rng": [dust_rng.seed, dust_rng.state]}
 
 ## Applies saved jobs over a fresh shop; every missing key keeps the fresh value. A scenario may
@@ -856,6 +955,7 @@ func load_state(data: Dictionary) -> void:
 	brand_bag.assign(data.get("brand_bag", brand_bag).filter(func(brand): return brand in GpuStyle.BRANDS))
 	last_brand = data.get("last_brand", last_brand)
 	last_person = data.get("last_person", last_person)
+	checkout = data.get("checkout", {}).duplicate(true)
 	ladder_left = data.get("ladder_left", ladder_left)
 	for pair in [["rng", rng], ["dust_rng", bench.cleaning.dust_rng]]:
 		var saved: Array = data.get(pair[0], [])

@@ -331,7 +331,7 @@ func run() -> void:
 	var invoice: Dictionary = jobs.bill(jobs.active())
 	expect(invoice.lines.any(func(line: Dictionary): return line.label.begins_with("Spray paint")) and
 		invoice.lines.all(func(line: Dictionary): return line.label != "Diagnosis"), "The respray bill was %s" % [invoice.lines])
-	var result: Dictionary = jobs.return_card()
+	var result: Dictionary = await preload("res://tests/pay_customer.gd").settle(jobs, jobs.return_card())
 	expect(result.get("paid", false) and result.amount == invoice.dollars + result.tip and result.stars >= 4 and result.feedback.begins_with("Looks brilliant!"),
 		"The respray did not go back paid and happy: %s" % [result])
 	var again: Dictionary = jobs.make_job([], "customer")

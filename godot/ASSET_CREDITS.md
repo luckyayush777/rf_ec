@@ -1,5 +1,7 @@
 # Asset credits
 
+`assets/sounds/card_swipe.wav` is the unmodified [Card swipe WAV from Slap Alert](https://slapalert.com/sounds/card-swipe), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
 `assets/manual-screwdriver.wav` is the repository's mono, 22.05 kHz adaptation of **“Screwdriver, Ratchet, A” by InspectorJ**, licensed under **Creative Commons Attribution 4.0**.
 
 - Original recording: https://freesound.org/s/393492/

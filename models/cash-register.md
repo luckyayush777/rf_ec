@@ -8,7 +8,9 @@ a crank on the right side.
 
 It is authored in Godot world units (1 unit = 0.2 m), origin at the bottom centre, keys facing
 Blender -Y (glTF +Z). Everything exported sits under the `CashRegister` empty; the preview
-floor, lights and camera stay in the source.
+floor, lights and camera stay in the source. The mesh stays static. Godot registers it
+with the interaction picker in `delivery_window.gd` and opens the interactive drawer or
+card reader in `register.gd`. Denominations live in `repair_jobs.gd`.
 
 ## Edit and export
 

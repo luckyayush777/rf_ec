@@ -45,9 +45,16 @@ var tool_press := 0.0
 var paint_buttons: Array[Button] = []
 ## The spray gun in hand, aimed at the pointer and spraying its cone of paint (spray_gun_at_work.gd).
 var spray_gun_view: Node3D
-## The magnetic screw plate at work on the fan (gpu_service.gd `stick_plate`): it drops onto the
+## The magnetic screw plate at work on the card (gpu_service.gd `stick_plate`): it drops onto the
 ## shroud, spins its four bits and rides up with the screws.
 var plate_view: Node3D
+var adjusting_plate := false
+var plate_extension := 0.0
+var plate_dragging := false
+var plate_drag_start := Vector2.ZERO
+var plate_drag_axis := Vector2.ZERO
+var plate_drag_length := 0.0
+const SHORT_PITCH := 1.86
 ## How high above its seat the plate starts its drop onto the shroud (card units).
 const PLATE_DROP := 1.2
 
@@ -160,6 +167,7 @@ func configure(owner_bench: Node3D) -> void:
 		elif id == "flip":
 			button.pressed.connect(func():
 				if bench.service.busy: return
+				if adjusting_plate: cancel_plate()
 				direction = -direction
 				update_camera())
 		else:
@@ -406,7 +414,56 @@ func frame_view() -> void:
 			distance = maxf(bench.connector.span() * 0.45 / tan(deg_to_rad(camera.fov * 0.5)), 0.1)
 			direction = (card.y.normalized() + card.z.normalized() * 0.8).normalized()
 			status.text = "EDGE CONNECTOR  /  " + status.text.trim_prefix("LOUPE  /  ")
+	if plate_in_hand():
+		status.text = "Click the fan shroud to remove four screws, or flip the GPU and click the back plate."
 	update_camera()
+
+func plate_in_hand() -> bool:
+	return mode == "service" and subject == bench.gpu and bench.tools.equipped_tool in bench.tools.PLATE_TOOLS
+
+func place_rear_plate() -> void:
+	var reason: String = bench.service.plate_block(true)
+	if reason != "":
+		status.text = reason
+		return
+	adjusting_plate = true
+	plate_extension = 0.0
+	status.text = "Drag either end of the screw plate outward until it clicks."
+	show_plate()
+
+## Project the remaining travel onto the screen so zoom and camera rotation follow the hand.
+func begin_plate_drag(at: Vector2) -> void:
+	var seat: Transform3D = bench.service.plate_seat(true)
+	var center_px := camera.unproject_position(seat.origin)
+	var half_axis := camera.unproject_position(seat * (Vector3.RIGHT * SHORT_PITCH * 0.5)) - center_px
+	var axis := half_axis.normalized()
+	var offset := at - center_px
+	if absf(offset.dot(axis)) > half_axis.length() * 1.6 or absf(offset.cross(axis)) > half_axis.length() * 1.5:
+		return
+	plate_drag_axis = -axis if offset.dot(axis) < 0 else axis
+	# Measure at the heads, below the handle, so the short tips meet the exposed screws.
+	var home: Transform3D = bench.asset_contract.homes[bench.service.cooler_screws[0]].transform
+	var half_length := absf((bench.service.plate_frame(true).inverse() * home.origin).x)
+	var side := signf(plate_drag_axis.dot(axis))
+	var head_plane := seat.translated_local(Vector3.DOWN * bench.service.PLATE_REST)
+	var tip := camera.unproject_position(head_plane * (Vector3.RIGHT * side * SHORT_PITCH * 0.5))
+	var goal := camera.unproject_position(head_plane * (Vector3.RIGHT * side * half_length))
+	plate_drag_length = maxf(16.0, tip.distance_to(goal))
+	plate_drag_start = at
+	plate_dragging = true
+
+func stretch_plate(at: Vector2) -> void:
+	plate_extension = clampf((at - plate_drag_start).dot(plate_drag_axis) / plate_drag_length, 0.0, 1.0)
+	if plate_extension >= 0.90:
+		adjusting_plate = false
+		plate_dragging = false
+		bench.service.stick_plate(true)
+	show_plate()
+
+func cancel_plate() -> void:
+	adjusting_plate = false
+	plate_dragging = false
+	plate_extension = 0.0
 
 func loupe_view() -> bool:
 	return bench.tools.equipped_tool in bench.tools.VIEW_TOOLS
@@ -482,8 +539,12 @@ func view_input(event: InputEvent) -> void:
 				elif mode == "service" and bench.tools.equipped_tool in bench.tools.PAINT_TOOLS:
 					bench.paint.begin(subject)
 				elif mode == "service" and bench.tools.equipped_tool in bench.tools.PLATE_TOOLS:
-					if on_fan(hit): bench.service.stick_plate()
-					else: status.text = "Click the fan shroud to stick the screw plate on."
+					var facing := direction.dot(bench.gpu.global_basis.y.normalized())
+					if adjusting_plate: begin_plate_drag(event.position)
+					elif plate_in_hand() and facing < -0.2 and hit.get("target") != null:
+						place_rear_plate()
+					elif facing > 0.2 and on_fan(hit): bench.service.stick_plate()
+					else: status.text = "Click the fan shroud or flip the GPU and click its back plate."
 				elif mode == "service" and bench.tools.equipped_tool in bench.tools.SURFACE_TOOLS:
 					bench.paste.begin()
 					bench.bearing.begin()
@@ -508,6 +569,8 @@ func view_input(event: InputEvent) -> void:
 		elif event.pressed and not bench.service.busy and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			zoom = clampf(zoom * (0.9 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.1), min_zoom(), 1.6)
 			update_camera()
+	elif event is InputEventMouseMotion and plate_dragging:
+		stretch_plate(event.position)
 	elif event is InputEventMouseMotion and rotating and mode == "service" and not bench.service.busy:
 		direction = (Basis(camera.global_basis.y, -event.relative.x * 0.008) * Basis(camera.global_basis.x, -event.relative.y * 0.008) * direction).normalized()
 		update_camera()
@@ -528,6 +591,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and not event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
+			plate_dragging = false
+			plate_extension = 0.0
 			bench.service.end_screw()
 			bench.paste.end()
 			bench.bearing.end()
@@ -596,16 +661,39 @@ func on_fan(hit: Dictionary) -> bool:
 	if hit.get("target") is Node and String(hit.target.get_meta("part_id", "")) in bench.service.fan_screws: return true
 	return fan != null and node != null and (node == fan or fan.is_ancestor_of(node))
 
-## The plate drops onto its seat over the fan's screws, its bits spin, and it rides up as they
-## back out; it shows only while it works.
+## The authored deck has a 1.86 square pitch. Move each bit and collar as a rigid unit.
+func fit_plate(rear: bool) -> void:
+	var frame: Transform3D = bench.service.plate_frame(rear).inverse()
+	var span := Vector3.ZERO
+	var index := 0
+	for id in (bench.service.cooler_screws if rear else bench.service.fan_screws):
+		index += 1
+		var offset: Vector3 = frame * bench.asset_contract.homes[id].transform.origin
+		if adjusting_plate:
+			offset.x = lerpf(signf(offset.x) * SHORT_PITCH * 0.5, offset.x, plate_extension)
+		span = span.max(offset.abs() * 2.0)
+		for prefix in ["Magnet", "MagnetFace", "Bit", "Tip"]:
+			var part := plate_view.get_node(prefix + str(index)) as Node3D
+			part.position = Vector3(offset.x, part.position.y, offset.z)
+	var extension := span.x / SHORT_PITCH
+	plate_view.get_node("Plate").scale = Vector3(extension, 1.0, span.z / 1.86)
+	plate_view.get_node("Handle").scale.x = extension
+	plate_view.get_node("HandlePost0").position.x = -0.62 * extension
+	plate_view.get_node("HandlePost1").position.x = 0.62 * extension
+
 func show_plate() -> void:
 	var service: Node = bench.service
-	plate_view.visible = mode == "service" and service.plate_progress >= 0.0
+	if adjusting_plate and (not plate_in_hand() or direction.dot(bench.gpu.global_basis.y.normalized()) >= -0.2):
+		cancel_plate()
+		status.text = "Click the fan shroud or flip the GPU and click its back plate."
+	plate_view.visible = mode == "service" and (service.plate_progress >= 0.0 or adjusting_plate)
 	if not plate_view.visible: return
+	var rear: bool = adjusting_plate or service.plate_rear
+	fit_plate(rear)
 	var settle := clampf(service.plate_progress / service.PLATE_SEAT, 0.0, 1.0)
 	var turn: float = service.plate_turn()
-	var lift := PLATE_DROP * pow(1.0 - settle, 2.0) + 0.34 * turn
-	plate_view.global_transform = service.plate_seat() * Transform3D(Basis.IDENTITY, Vector3.UP * lift)
+	var lift := (0.0 if rear else PLATE_DROP * pow(1.0 - settle, 2.0)) + 0.34 * turn
+	plate_view.global_transform = service.plate_seat(rear) * Transform3D(Basis.IDENTITY, Vector3.UP * lift)
 	for index in range(1, 5):
 		for part in ["Bit%d" % index, "Tip%d" % index]:
 			var node := plate_view.get_node_or_null(part) as Node3D
@@ -646,6 +734,7 @@ func close() -> void:
 	mode = ""
 	rotating = false
 	spray_gun_view.stow()
+	cancel_plate()
 	plate_view.hide()
 	overlay.hide()
 	bench.hud.visible = hud_was_visible
@@ -654,6 +743,8 @@ func close() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		plate_dragging = false
+		plate_extension = 0.0
 		rotating = false
 
 func _process(delta: float) -> void:

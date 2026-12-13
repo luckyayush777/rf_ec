@@ -28,12 +28,24 @@ func wait_for(condition: Callable, seconds := 20.0) -> bool:
 func hurry(bench: Node3D, quick: bool) -> void:
 	bench.delivery_window.arrival_delay = 0.1 if quick else bench.delivery_window.ARRIVAL_DELAY
 
+func watch_hatch(bench: Node3D, visitor: Node3D) -> void:
+	var player = bench.camera_rig
+	player.body.global_position = Vector3(28.0, -4.43, -7.0)
+	player.update_camera()
+	player.camera.look_at(visitor.global_position + Vector3(0, 6.5, 0))
+	player.look_pitch = player.camera.rotation.x
+	player.look_yaw = player.camera.rotation.y
+	player.update_camera()
+
 func run() -> void:
 	var bench = load("res://scenes/workbench.tscn").instantiate()
 	bench.progression_enabled = true
 	root.add_child(bench)
 	await process_frame
 	bench.camera_rig.set_physics_process(false)
+	# This flow drives the visit directly. Live clicks in the capture window must
+	# not turn the camera or interact with the exit door during the same-day test.
+	bench.set_process_unhandled_input(false)
 	bench.hud.audio_save_timer.stop()
 	var jobs: Node = bench.jobs
 	var hatch: Node3D = bench.delivery_window
@@ -63,10 +75,35 @@ func run() -> void:
 	bench.welcome()
 	expect(jobs.queue.size() == 1 and jobs.active().id == job.id, "A second welcome sent another card")
 	var stored: Dictionary = jobs.restored_job(jobs.stored_job(job))
+	var child: Node3D = hatch.visitor.companion
+	expect(child != null and child.pieces.SchoolKit.visible and child.person == stored.person.child,
+		"The child was missing from the first visit or saved job")
+	var homes = jobs.neighbourhood.get_script().new()
+	homes.load_state(jobs.neighbourhood.save_state())
+	expect(homes.home(job.home).get("parent", {}) == job.person, "The household forgot its family after loading")
 	expect(stored.get("first", false) and stored.get("fixed_price", 0) == Jobs.FIRST_PRICE, "A saved first card lost its fixed price")
 	if capturing():
 		await create_timer(4.0).timeout
 		await capture("first-customer-arrives")
+		var eye := Camera3D.new()
+		bench.add_child(eye)
+		eye.global_position = Vector3(44, 1.5, -1)
+		eye.look_at(hatch.visitor.global_position + Vector3(0, 4.5, 1.5))
+		eye.fov = 43
+		eye.make_current()
+		bench.hud.visible = false
+		await capture("family-path")
+		bench.hud.visible = true
+		camera.make_current()
+		eye.queue_free()
+		expect(await wait_for(func(): return hatch.visitor.state == "waiting"), "The family missed the ledge")
+		watch_hatch(bench, hatch.visitor)
+		await create_timer(0.45).timeout
+		expect(bench.hud.overlay.hatch_text() == "A family is at the hatch", "The family was mistaken for a courier")
+		await capture("family-waiting")
+		await create_timer(2.6).timeout
+		expect(child.bubble.visible and not hatch.visitor.bubble.visible, "The child didn't get a turn to speak")
+		await capture("family-handover")
 	hurry(bench, true)
 
 	# They hand it over; carried to the desk and opened, only the fan's outside is dusty.
@@ -88,7 +125,7 @@ func run() -> void:
 
 	# Returned: paid its price plus a tip, five stars, a smile, and the board's respray next.
 	hurry(bench, not capturing())
-	var result: Dictionary = jobs.return_card()
+	var result: Dictionary = await preload("res://tests/pay_customer.gd").settle(jobs, jobs.return_card())
 	expect(result.get("paid", false) and result.stars == 5 and result.tip >= Jobs.MIN_TIP and result.amount == Jobs.FIRST_PRICE + result.tip,
 		"The first card did not go back paid, tipped and five-star: %s" % [result])
 	var respray: Array = jobs.offers.filter(func(offer: Dictionary): return jobs.is_respray(offer))
@@ -97,18 +134,18 @@ func run() -> void:
 	var collector: Node3D = hatch.collector
 	expect(hatch.collecting() and collector != null and collector.mood == "happy" and collector.person == job.person,
 		"The first customer did not come back smiling for their card")
+	expect(collector.companion != null and collector.companion.person == job.person.child, "A different child returned")
 	if capturing():
 		expect(await wait_for(func(): return collector.state == "waiting"), "The first customer never reached the ledge")
 		await create_timer(0.4).timeout
-		var player = bench.camera_rig
-		player.body.global_position = Vector3(28.0, -4.43, -7.0)
-		player.update_camera()
-		camera.look_at(collector.global_position + Vector3(0, 6.5, 0))
-		player.look_pitch = camera.rotation.x
-		player.look_yaw = camera.rotation.y
-		player.update_camera()
+		watch_hatch(bench, collector)
 		await process_frame
 		await capture("first-customer-happy")
+		expect(collector.companion.player.current_animation == "wave", "The child didn't wave on a happy return")
+		await create_timer(0.85).timeout
+		await capture("family-smile")
+		await create_timer(1.55).timeout
+		await capture("family-thanks")
 	# Later cards are ordinary again: no welcome on a shop that has served someone.
 	bench.welcome()
 	expect(jobs.queue.is_empty(), "A shop with a returned card welcomed a first customer again")

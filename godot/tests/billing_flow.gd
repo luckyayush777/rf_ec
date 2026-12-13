@@ -233,7 +233,7 @@ func run() -> void:
 	before = jobs.balance
 	var expected: int = jobs.bill(job).dollars
 	expect(expected < job.quote and jobs.due_text(job) == "by end of tomorrow", "The bill %d was not under the quote %d, or it was due %s" % [expected, job.quote, jobs.due_text(job)])
-	var result: Dictionary = jobs.return_card()
+	var result: Dictionary = await preload("res://tests/pay_customer.gd").settle(jobs, jobs.return_card())
 	# Same day: the customer pays the bill and either tips or is happier still (capped at five).
 	expect(result.paid and result.amount == expected + result.tip and jobs.balance == before + expected + result.tip,
 		"The customer paid %s, not the bill %d plus the tip %d" % [result.get("amount"), expected, result.get("tip")])
@@ -259,7 +259,7 @@ func run() -> void:
 	jobs.set_labor_rate(150)
 	jobs.shop_minutes += 3 * 1440.0
 	expect(jobs.due_text(slow) == "2 days late", "Three days in, the card read %s" % jobs.due_text(slow))
-	var slow_result: Dictionary = jobs.return_card()
+	var slow_result: Dictionary = await preload("res://tests/pay_customer.gd").settle(jobs, jobs.return_card())
 	expect(slow_result.paid and slow_result.stars == 1 and slow_result.tip == 0 and slow_result.days == 3 and "robbery" in slow_result.feedback.to_lower(),
 		"A late, overpriced repair rated %s: %s" % [slow_result.stars, slow_result.feedback])
 	expect(jobs.neighbourhood.home(slow.home).state == "red", "An unhappy household did not stay red")

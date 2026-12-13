@@ -54,7 +54,7 @@ const STONES := [Vector2(74.4, -2.30), Vector2(69.2, -4.80), Vector2(64.0, -6.53
 ## Off along the shop wall and round its side, out of the window's view.
 const EXIT := [Vector2(39.6, -7.0), Vector2(41.8, -3.0), Vector2(42.6, 6.0), Vector2(41.6, 16.0), Vector2(40.0, 28.0)]
 const LOOPS := ["walk_carry", "walk_empty", "idle_carry", "idle", "walk_upright", "walk_carry_upright", "idle_upright",
-	"idle_carry_upright"]
+	"idle_carry_upright", "child_walk"]
 const MOODS := ["sad", "happy", "neutral", "grumpy"]
 ## Meshes of the kit, by the person's build.
 const BODIES := {"woman": "Body_F", "man": "Body_M"}
@@ -117,6 +117,31 @@ var clock := 0.0
 var turn_from := 0.0
 var bubble: Node3D
 var bubble_label: Label3D
+var companion: Node3D
+var young := false
+var elapsed := 0.0
+var blink_at := 0.0
+var expression := Vector3.ZERO
+var face_target := Vector3.ZERO
+var gaze := Vector2.ZERO
+var bones := {}
+const CHILD_SCALE := 0.635
+var previous_child_position := Vector3.ZERO
+# Brow tilt, brow height and mouth corner lift in local metres.
+const EXPRESSIONS := {"sad": Vector3(-0.36, 0.003, -0.010), "neutral": Vector3.ZERO,
+	"happy": Vector3(-0.08, 0.011, 0.016), "grumpy": Vector3(0.42, -0.009, -0.006)}
+
+static func school_child(parent: Dictionary) -> Dictionary:
+	var local := RandomNumberGenerator.new()
+	local.seed = parent.name.hash()
+	var child := roll_person(local, parent.family, parent)
+	child.school = true
+	child.beard = false
+	child.skin = parent.skin
+	child.hair = ["short", "bob", "curly", "ponytail", "spiky"][local.randi_range(0, 4)]
+	child.hair_colour = ["372435", "763e27", "392822", "a2552a"][local.randi_range(0, 3)]
+	child.shirt = ["ee8b37", "e85162", "32adab", "eab42e"][local.randi_range(0, 3)]
+	return child
 
 ## A random neighbour: `family` is their household's surname (empty for a walk-in). `previous`
 ## is the last person rolled; the next one never shares their hairdo or hair colour.
@@ -154,6 +179,8 @@ func configure(outdoors: Node3D) -> void:
 	player = model.find_child("AnimationPlayer", true, false)
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
 	carry_bone = skeleton.find_bone("carry")
+	for id in ["head", "eye.L", "eye.R", "brow.L", "brow.R", "lip.L", "lip.R", "smile"]:
+		bones[id] = skeleton.find_bone(id)
 	# Stepped from `_process`, so a carried parcel always follows this frame's hands.
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for id in LOOPS: player.get_animation(id).loop_mode = Animation.LOOP_LINEAR
@@ -200,7 +227,13 @@ static func flat(point: Vector2) -> Vector3:
 ## Shows the kit pieces that make up `who` and gives them their colours.
 func dress(who: Dictionary) -> void:
 	person = who
+	young = who.get("school", false)
+	bubble.position.y = (1.78 if young else 2.24) * METRE
+	blink_at = 0.8 + float(String(who.get("name", "")).hash() % 190) / 100.0
+	if young: blink_at += 0.41
+	model.scale = Vector3.ONE * METRE * (CHILD_SCALE if young else 1.0)
 	var shown := ["Head", BODIES[who.get("gender", "man")], "Hair_" + String(who.get("hair", "short"))]
+	if young: shown.append("SchoolKit")
 	if who.get("beard", false): shown.append("Beard")
 	if who.get("gender", "") == "woman": shown.append("Lashes")
 	for id in pieces:
@@ -215,6 +248,38 @@ func dress(who: Dictionary) -> void:
 func set_mood(feeling: String) -> void:
 	mood = feeling
 	for id in MOODS: pieces["Face_" + id].visible = id == feeling
+	face_target = EXPRESSIONS[feeling]
+	if elapsed == 0.0: expression = face_target
+
+func offset_bone(id: String, offset: Vector3) -> void:
+	var index: int = bones[id]
+	skeleton.set_bone_pose_position(index, skeleton.get_bone_rest(index).origin + offset)
+
+## Facial controls sit below the animated head. Apply after sampling each action.
+func perform(step: float, look: Vector2, speaking: bool) -> void:
+	elapsed += step
+	expression = expression.lerp(face_target, 1.0 - exp(-8.0 * step))
+	gaze = gaze.lerp(look, 1.0 - exp(-12.0 * step))
+	var blink := smoothstep(0.0, 0.095, absf(elapsed - blink_at))
+	if elapsed > blink_at + 0.1: blink_at = elapsed + 2.6 + sin(elapsed * 2.1)
+	var open := lerpf(0.09, 1.0 - absf(expression.x) * 0.65, blink)
+	var syllable := maxf(0.0, sin(elapsed * 24.0) + 0.32 * sin(elapsed * 15.0)) if speaking else 0.0
+	skeleton.set_bone_pose_scale(bones.head, Vector3.ONE * (1.37 if young else 1.07))
+	# The sampled head pose supplies the walk bob. Layer the gaze and a small speaking nod.
+	var nod := 0.045 * sin(elapsed * 9.0) if speaking else 0.0
+	var turn := Quaternion(Vector3.UP, gaze.x * 0.34) * Quaternion(Vector3.RIGHT, nod - gaze.y * 0.17)
+	skeleton.set_bone_pose_rotation(bones.head, skeleton.get_bone_pose_rotation(bones.head) * turn)
+	for side in [-1, 1]:
+		var suffix := ".L" if side > 0 else ".R"
+		var eye := "eye" + suffix
+		skeleton.set_bone_pose_scale(bones[eye], Vector3(1, open, 1))
+		offset_bone(eye, Vector3(gaze.x, gaze.y, 0) * 0.006)
+		var brow := "brow" + suffix
+		skeleton.set_bone_pose_rotation(bones[brow], Quaternion(Vector3.BACK, expression.x * side))
+		offset_bone(brow, Vector3(0, expression.y + syllable * 0.004, 0))
+		offset_bone("lip" + suffix, Vector3(0, expression.z * 0.65, 0))
+	offset_bone("smile", Vector3(0, -expression.z * 0.35 - syllable * 0.004, 0))
+	skeleton.set_bone_pose_scale(bones.smile, Vector3(1, 1 + syllable * 1.8 + maxf(expression.z, 0) * 42, 1))
 
 ## Sets off from the lane. "drop": `item` is the parcel they bring, `line` what they will say and
 ## they are sad. "collect": they come empty-handed, and `feeling` shows on their face once they
@@ -231,11 +296,23 @@ func visit(who: Dictionary, purpose: String, says := "", feeling := "sad", item:
 	state = "arriving"
 	mood = "sad" if mode == "drop" else "neutral"
 	dress(who)
+	if who.has("child"):
+		companion = get_script().new()
+		companion.name = "Child"
+		add_child(companion)
+		companion.configure(scenery)
+		companion.mood = mood
+		companion.dress(who.child)
+		companion.visible = true
+		companion.position = Vector3(3.05, 0, -0.6)
+		companion.player.play("child_walk")
+		companion.player.advance(0.32)
 	if mode == "collect": mood = feeling
 	visible = true
 	set_process(true)
 	place(route, 0.0)
 	rotation.y = heading(route, 0.0, 1.0)
+	if companion != null: previous_child_position = companion.global_position
 	player.play(walk_animation())
 	player.advance(0.0)
 	follow_hands()
@@ -270,11 +347,14 @@ func leave() -> void:
 
 func _process(delta: float) -> void:
 	var step := delta * pace
-	player.advance(step)
+	var speed := 1.0
+	if state == "arriving":
+		speed = clampf(sqrt(maxf(0.0, route.get_baked_length() - travelled) / 1.8), 0.18, 1.0)
+	player.advance(step * speed)
 	match state:
 		"arriving":
 			var length := route.get_baked_length()
-			travelled = minf(travelled + WALK_SPEED * step, length)
+			travelled = minf(travelled + WALK_SPEED * step * speed, length)
 			place(route, travelled)
 			face(heading(route, travelled, 1.0), step)
 			if not announced and travelled >= GATE_DISTANCE:
@@ -333,7 +413,43 @@ func _process(delta: float) -> void:
 				gone.emit()
 				queue_free()
 				return
+	update_performance(step)
 	follow_hands()
+
+func update_performance(step: float) -> void:
+	var waiting := state == "waiting"
+	var speaking := bubble.visible and waiting and clock < 2.15
+	var glance := waiting and companion != null and clock > 1.2 and clock < 1.85
+	var look := Vector2(0, -0.8) if state in ["taking", "handing"] else Vector2.ZERO
+	if glance:
+		look = Vector2(1, -1)
+	elif waiting and get_viewport().get_camera_3d() != null:
+		var target := to_local(get_viewport().get_camera_3d().global_position)
+		look = Vector2(target.x / 4, (target.y - 8) / 3).limit_length()
+	perform(step, look, speaking)
+	if companion == null: return
+	var moving := state in ["arriving", "leaving", "turning"]
+	var kid := companion
+	var stride := "child_walk" if moving else "idle_upright"
+	if waiting and mood == "happy" and clock < 1.98: stride = "wave"
+	if kid.player.current_animation != stride: kid.player.play(stride, BLEND)
+	if kid.mood != mood and not moving: kid.set_mood(mood)
+	var lag := -0.5 + 0.85 * sin(travelled * 0.48) if moving else 0.28
+	kid.position.z = move_toward(kid.position.z, lag, 2.1 * step)
+	# Inside and outside turns cover different distances. Match steps to actual travel.
+	var distance := previous_child_position.distance_to(kid.global_position)
+	previous_child_position = kid.global_position
+	kid.player.advance(distance / (WALK_SPEED * CHILD_SCALE) if moving else step)
+	var peek := waiting and clock < 0.92
+	kid.rotation.y = lerp_angle(kid.rotation.y, -0.42 if peek else -0.08, 1 - exp(-6 * step))
+	kid.perform(step, Vector2(-1, 1) if peek else Vector2(0, 0.7), kid.bubble.visible)
+	if state in ["handing", "taking"] and not kid.bubble.visible:
+		hush()
+		var reply := "Thank you!" if mood == "happy" else "Let's go."
+		if mode == "drop":
+			reply = "Can I watch?"
+		kid.say(reply)
+	elif moving: kid.hush()
 
 ## Stands on `curve`, `distance` along it.
 func place(curve: Curve3D, distance: float) -> void:

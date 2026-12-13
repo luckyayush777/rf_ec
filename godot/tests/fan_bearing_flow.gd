@@ -62,6 +62,10 @@ func run() -> void:
 	await create_timer(0.6).timeout
 	for step in range(90): station._process(1.0 / 60.0)
 	expect(station.grind_audio.playing and station.grind_audio.volume_db > -20.0, "Dry bearing did not grind on the test board")
+	# A playing stream can still be silenced by the project's saved mixer layout.
+	var mix = preload("res://scripts/audio_mix.gd")
+	var grind_gain := db_to_linear(station.grind_audio.volume_db) * mix.level(station.grind_audio.bus) * mix.level(&"Master")
+	expect(grind_gain >= 0.3, "Dry bearing grind is muted or too quiet after mixing")
 	station.set_muted(true)
 	expect(station.grind_audio.volume_db == -80.0, "Mute did not silence the grind")
 	station.set_muted(false)

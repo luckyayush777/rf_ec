@@ -2,8 +2,8 @@
 
 `models/visitor.blend` is the kit the neighbourhood's customers are made from: everyone who
 walks a card up to the delivery hatch or comes back to collect one. Godot loads its export,
-`godot/assets/visitor.glb`, in `godot/scripts/visitor.gd`, which rolls a different person for
-every job (`roll_person`) and shows the kit pieces that make them up (`dress`).
+`godot/assets/visitor.glb`, in `godot/scripts/visitor.gd`. Solo customers use `roll_person`.
+The first customer and selected households keep a parent and child across jobs.
 
 ## Contents
 
@@ -14,17 +14,17 @@ every job (`roll_person`) and shows the kit pieces that make them up (`dress`).
 | `Body_M`, `Body_F` | The two builds on the same bones: broad shoulders, or a narrower waist, wider hips and slimmer arms. One is shown. |
 | `Hair_short`, `Hair_buzz`, `Hair_bald`, `Hair_long`, `Hair_bob`, `Hair_ponytail`, `Hair_bun`, `Hair_curly`, `Hair_spiky` | Hairdos; one is shown. Long hair and the ponytail follow the chest below the neck. |
 | `Beard`, `Lashes` | Chin, jaw, sideburns and moustache for some men; lashes for women. |
-| `Face_sad`, `Face_happy`, `Face_neutral`, `Face_grumpy` | Expressions: lids, brows, mouth, eye glints, and blush on the happy face. One is shown. |
+| `Face_sad`, `Face_happy`, `Face_neutral`, `Face_grumpy` | Brows, mouth and blush on the happy face. One is shown. |
+| `SchoolKit` | Child's hoodie, shoulder straps and backpack. The child uses a second instance with a larger head relative to the body. |
 
-Every piece is flat-shaded and rigidly skinned (each part follows one bone), about 900 to 1,100
-faces for a whole person. Materials: `Skin`, `Lid`, `Hair` (also brows and beard), `Shirt`,
-`Pants`, `Shoes`, `Eye`, `Glint`, `Mouth`, `Blush`. Godot recolours `Skin`, `Hair`, `Shirt`,
+Each character has roughly 2,100 to 3,200 flat-shaded faces. Most geometry follows a single
+bone. The mouth blends between its centre and corners. Godot recolours `Skin`, `Hair`, `Shirt`,
 `Pants` and `Shoes` per person (`visitor.PALETTE`, `HAIR_COLOURS`) and shades `Lid` a touch
 darker than the skin; the others keep their colours.
 
-The expressions differ in lid tilt and height, brow tilt and height, mouth curve and width, and
-where the glint sits (`expression` in the build script). Positive tilts lower the outer ends
-(sad); negative ones the inner ends (cross).
+Keep the upright `eye.L/R`, `brow.L/R`, `lip.L/R` and `smile` controls under the head.
+After sampling each action, `perform` uses local Y for blinks and lip movement, rotates
+the brows and layers gaze and speaking nods over the head pose.
 
 ## Actions
 
@@ -36,6 +36,8 @@ where the glint sits (`expression` in the build script). Positive tilts lower th
 | `walk_upright`, `idle_upright` | 0-24, 0-48, loop | Upright and hopeful, bigger arm swing: coming to collect. |
 | `walk_carry_upright`, `idle_carry_upright` | 0-24, 0-48, loop | Upright, carrying: their card on the way out. |
 | `take_back` | 0-48 | Lean in, close the hands on the parcel on the ledge at frame 20, lift it and straighten up. |
+| `child_walk` | 0-24, loop | Short, quick steps driven by distance travelled, including on turns. |
+| `wave` | 0-48 | Child greeting the player on a happy collection. |
 
 Walk cycles are in place; Godot moves the visitor along the stepping stones at `WALK_SPEED`
 (0.95 m/s). These numbers are shared with `visitor.gd`: `WALK_SPEED`, the release and grab

@@ -14,8 +14,8 @@ const EXPANSION_PITCH := 0.78
 const CATALOG := {
 	"air-blower": {"name": "Air blower", "price": 35, "section": "Tools", "description": "Starter tool. Clean the exterior fan without opening the card."},
 	"screwdriver": {"name": "Precision screwdriver", "price": 30, "section": "Tools", "description": "Open the cooler and fan for internal service."},
-	"electric-screwdriver": {"name": "Electric screwdriver", "price": 55, "section": "Tools", "description": "Spins screws out and back in three times faster than the precision screwdriver. Does every screwdriver job. Rolls into its tool-roll pocket."},
-	"screw-plate": {"name": "Magnetic screw plate", "price": 45, "section": "Tools", "description": "Four bits on the fan's screw pattern: stick it on the fan shroud in focus and all four fan screws come out at once. Refitting still takes a screwdriver."},
+	"electric-screwdriver": {"name": "Electric screwdriver", "price": 150, "section": "Tools", "description": "Spins screws out and back in three times faster than the precision screwdriver. Does every screwdriver job. Rolls into its tool-roll pocket."},
+	"screw-plate": {"name": "Magnetic screw plate", "price": 600, "section": "Tools", "description": "Click the fan shroud or stretch the plate on the back until it clicks to remove four screws at once. Refitting still takes a screwdriver."},
 	"spudger": {"name": "Plastic spudger", "price": 12, "section": "Tools", "description": "Scrape hardened thermal compound."},
 	"ipa-wipe": {"name": "IPA cleaning kit", "price": 18, "section": "Tools", "description": "Clean paste residue and the fan shaft. Refills included for now."},
 	"paste-syringe": {"name": "Thermal paste syringe", "price": 25, "section": "Tools", "description": "Apply fresh compound. Refills included for now."},
@@ -32,7 +32,7 @@ const CATALOG := {
 	"lighting": {"name": "Workshop lighting", "price": 150, "section": "Workshop", "description": "Upgrade the room lights for a brighter workday."},
 	"refurbishment": {"name": "Paint and bench refinish", "price": 250, "section": "Workshop", "description": "Fresh walls, a cleaned floor and a refinished worktop."},
 	"map-display": {"name": "Neighbourhood map screen", "price": 90, "section": "Workshop", "description": "Wall screen beside the window: who you have helped, who still has a broken card, and megacorp turf. N shows the map anywhere."},
-	"shop-expansion": {"name": "Shop expansion", "price": 600, "section": "Workshop", "description": "A 5.2 m square of floor. Plop it against the shop in build view and the wall between is knocked through."}}
+	"shop-expansion": {"name": "Shop expansion", "price": 150, "section": "Workshop", "description": "Add a 5.2 m square in build view. Each new square costs twice as much as the last."}}
 ## Bought repeatedly in build view, one square at a time, up to `Starter.MAX_EXPANSIONS`.
 const EXPANSION := "shop-expansion"
 ## Furniture the shop starts with: always owned and placed, never sold or stashed, but moved
@@ -238,15 +238,19 @@ func set_unlimited(value: bool) -> void:
 	changed.emit()
 	jobs.changed.emit()
 
+func price(id: String) -> int:
+	var base: int = CATALOG[id].price
+	return base << mini(expansions, Starter.MAX_EXPANSIONS - 1) if id == EXPANSION else base
+
 func can_afford(id: String) -> bool:
-	return unlimited_funds or jobs.balance >= CATALOG[id].price
+	return unlimited_funds or jobs.balance >= price(id)
 
 ## Debits the wallet, or refuses with a notice.
 func charge(id: String) -> bool:
 	if not can_afford(id):
 		notice.emit("Not enough money for %s." % CATALOG[id].name)
 		return false
-	if not unlimited_funds: jobs.balance -= CATALOG[id].price
+	if not unlimited_funds: jobs.balance -= price(id)
 	return true
 
 ## One-time items. Expansions are bought where they are put down, with `build_expansion`.
@@ -280,7 +284,7 @@ func unlock(id: String) -> void:
 	if id in [RIG, BENCH]: dress_bench()
 
 func record(id: String, title: String) -> void:
-	purchases.push_front({"id": id, "name": title, "price": CATALOG[id].price, "paid": 0 if unlimited_funds else CATALOG[id].price})
+	purchases.push_front({"id": id, "name": title, "price": price(id), "paid": 0 if unlimited_funds else price(id)})
 
 ## Whether another square may be bought now; the build view shows why not otherwise.
 func expansion_block() -> String:
@@ -291,14 +295,14 @@ func expansion_block() -> String:
 ## Buys and builds an expansion square where the build view put it down.
 func build_expansion(square: Rect2) -> bool:
 	if expansion_block() != "" or not Starter.expansion_fits(expansion_squares, square) or not charge(EXPANSION): return false
+	var title := "%s %d/%d" % [CATALOG[EXPANSION].name, expansions + 1, Starter.MAX_EXPANSIONS]
+	record(EXPANSION, title)
 	expansion_squares.append(square)
 	Starter.build_plan(bench, expansion_squares)
 	var plan: Node3D = bench.get_node("ShopInterior/StarterShell/Plan")
 	bench.picker.add_meshes(plan)
 	bench.thermal_viewer.add_meshes(plan)
 	play_place(EXPANSION_PITCH)
-	var title := "%s %d/%d" % [CATALOG[EXPANSION].name, expansions, Starter.MAX_EXPANSIONS]
-	record(EXPANSION, title)
 	notice.emit("Built %s. The wall between is knocked through; arrange equipment on the new floor." % title)
 	changed.emit()
 	jobs.changed.emit()

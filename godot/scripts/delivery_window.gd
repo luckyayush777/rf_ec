@@ -61,6 +61,11 @@ var state := ""
 ## Collections: "", "walking", "offering" (the carton sliding out), "waiting" (carton on the
 ## ledge), "closing".
 var pickup := ""
+var swipe_audio: AudioStreamPlayer
+var tender: Node3D
+var cash: Node3D
+var card: Node3D
+var face_value: Label3D
 var queued := {}
 var waited := 0.0
 ## 0 closed, 1 fully rolled up.
@@ -217,6 +222,58 @@ func build_register() -> void:
 	till.position = REGISTER_SPOT
 	till.rotation.y = -PI * 0.5
 	add_child(till)
+	till.set_meta("action", "register")
+	bench.picker.add_meshes(till)
+	swipe_audio = AudioStreamPlayer.new()
+	swipe_audio.bus = AudioMix.SWIPE
+	swipe_audio.stream = preload("res://assets/sounds/card_swipe.wav")
+	add_child(swipe_audio)
+	# Leave the left half of the sill for the return carton.
+	tender = Node3D.new()
+	tender.name = "Tender"
+	add_child(tender)
+	tender.transform = counter_transform(0.8)
+	tender.hide()
+	cash = Node3D.new()
+	card = Node3D.new()
+	tender.add_child(cash)
+	tender.add_child(card)
+	cash.set_meta("action", "cash")
+	card.set_meta("action", "card")
+	for i in 3:
+		var note := add_box(cash, "Note", Vector3(1.48, 0.033, 0.73), Vector3(0, 0.025 + i * 0.04, 0),
+			Room.flat(Color("88c592") if i != 1 else Color("37664a"), 0.8))
+		note.rotation.y = (i - 2) * 0.14
+	add_box(cash, "Inset", Vector3(1.34, 0.01, 0.59), Vector3(0, 0.126, 0), Room.flat(Color("96c88e"), 0.8))
+	face_value = Label3D.new()
+	face_value.rotation.x = -PI / 2
+	face_value.position.y = 0.14
+	face_value.font_size = 64
+	face_value.pixel_size = 0.006
+	face_value.outline_size = 0
+	face_value.modulate = Color("153f32")
+	cash.add_child(face_value)
+	add_box(card, "Debit", Vector3(1.22, 0.045, 0.77), Vector3(0, 0.03, 0), Room.flat(Color("22518d"), 0.45))
+	add_box(card, "Chip", Vector3(0.23, 0.01, 0.18), Vector3(-0.36, 0.06, 0), Room.flat(Color("ffd172"), 0.3))
+	add_box(card, "Stripe", Vector3(1.22, 0.01, 0.09), Vector3(0, 0.06, 0.24), Room.flat(Color("66dfda"), 0.4))
+	bench.picker.add_meshes(tender)
+
+func play_swipe() -> void:
+	if not muted: swipe_audio.play()
+
+func finish_payment(result: Dictionary) -> void:
+	# Slide the card or counted change back along the clear side of the sill.
+	if result.method == "cash": face_value.text = "$%d" % (result.change.reduce(func(sum, bill): return sum + bill, 0))
+	cash.set_meta("action", "")
+	card.set_meta("action", "")
+	tender.show()
+	var back := create_tween()
+	back.tween_property(tender, "position:x", OUTSIDE_X, 0.42).set_trans(Tween.TRANS_SINE)
+	back.tween_callback(tender.hide)
+	collector.clock = 0.0
+	collector.set_mood(bench.jobs.mood_for(true, result.stars))
+	collector.say(result.feedback)
+	offer_carton()
 
 ## Where the parcel rests on the counter, front label toward the room.
 func sill_transform() -> Transform3D:
@@ -288,13 +345,15 @@ func receive(person: Dictionary = {}, line := "") -> void:
 ## When a customer's card goes back: `person` comes to collect the carton (`brand` printed on
 ## it), looking `mood` ("happy", "neutral", "grumpy") and saying `line` at the window. False
 ## when the hatch is busy with a delivery, and the courier takes the card instead.
-func collect(person: Dictionary, mood: String, line: String, brand := "Lotac") -> bool:
+func collect(person: Dictionary, mood: String, line: String, brand := "Lotac", payment := false) -> bool:
 	if person.is_empty() or state != "" or pickup != "": return false
 	pickup = "walking"
 	carton = make_carton(brand)
 	carton.global_transform = counter_transform(CARTON_SHIFT)
 	collector = spawn("Collector")
-	collector.approaching.connect(func(): open_shutter(offer_carton))
+	collector.approaching.connect(func(): open_shutter(func():
+		if payment: pickup = "awaiting"
+		else: offer_carton()))
 	collector.arrived.connect(ring)
 	collector.grabbed.connect(close_after_pickup)
 	var leaving := carton
@@ -325,6 +384,42 @@ func collecting() -> bool:
 func _process(delta: float) -> void:
 	for neighbour in [visitor, collector]:
 		if is_instance_valid(neighbour): neighbour.pace = pace()
+	var sale: Dictionary = bench.jobs.checkout
+	if not sale.is_empty():
+		if pickup == "" and state == "":
+			var line := "Here you go!" if sale.method == "cash" else "Can I pay by card?"
+			collect(sale.person, "neutral", line, sale.result.brand, true)
+		if pickup == "awaiting" and collector.state == "waiting":
+			cash.visible = sale.method == "cash"
+			card.visible = not cash.visible
+			face_value.text = "$%d" % sale.tender
+			cash.set_meta("action", "")
+			card.set_meta("action", "")
+			tender.transform = counter_transform(0.8)
+			if sale.taken:
+				pickup = "paying"
+				bench.hud.set_status("Resume payment at the cash register.")
+			else:
+				pickup = "giving"
+				collector.clock = 0.0
+				collector.player.play("hand_over", 0.2)
+				tender.show()
+		if pickup == "giving":
+			# Use the visitor's authored reach without triggering the GPU release signal.
+			var skeleton: Skeleton3D = collector.skeleton
+			var grip := skeleton.global_transform * skeleton.get_bone_global_pose(collector.carry_bone).origin
+			tender.global_position = grip + Vector3(0, 0.08, 0.72)
+			if collector.clock >= Visitor.RELEASE_TIME:
+				pickup = "sliding_payment"
+				tender.position = ledge_transform().origin + Vector3(0, 0, 0.8)
+				collector.player.play("idle_upright", 0.4)
+				var slide := create_tween()
+				slide.tween_property(tender, "transform", counter_transform(0.8), 0.45).set_trans(Tween.TRANS_SINE)
+				slide.tween_callback(func():
+					pickup = "paying"
+					cash.set_meta("action", "cash")
+					card.set_meta("action", "card")
+					bench.hud.set_status("Click the %s on the counter or use the register to the left." % sale.method))
 	if state == "queued" and pickup == "":
 		var next := queued
 		queued = {}
@@ -446,6 +541,7 @@ func play_shutter(stream: AudioStream) -> void:
 func set_muted(value: bool) -> void:
 	muted = value
 	if muted:
+		swipe_audio.stop()
 		audio.stop()
 		bell_audio.stop()
 

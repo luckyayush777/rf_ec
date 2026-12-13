@@ -56,17 +56,21 @@ var screw_block: Callable = func(_id: String) -> String: return ""
 const DRIVERS := ["screwdriver", "electric-screwdriver"]
 const ELECTRIC := "electric-screwdriver"
 const ELECTRIC_SPEED := 3.0
-## The magnetic screw plate: stuck onto the fan shroud (`stick_plate`), its four bits back out the
-## fan's four screws together over PLATE_TIME, then the screws come away on its magnets to the
-## tray. bench_closeup.gd shows it at work from `plate_progress`.
+## Which face is being serviced during powered removal.
+var plate_rear := false
+
+func plate_screws() -> Array:
+	return cooler_screws if plate_rear else fan_screws
+
 const PLATE := "screw-plate"
 const PLATE_TIME := 1.6
 ## The first share of PLATE_TIME the plate spends settling onto the shroud before its bits turn.
 const PLATE_SEAT := 0.2
 ## Height of the plate's origin over the screw heads' seats when its bit tips touch them.
 const PLATE_REST := 0.56
-## 0 to 1 while the plate is backing the fan screws out; -1 otherwise.
+## 0 to 1 while the plate is backing the screws out; -1 otherwise.
 var plate_progress := -1.0
+var plate_click: AudioStreamPlayer
 var motor_audio: AudioStreamPlayer
 var busy: bool:
 	get: return moving or not active_screw.is_empty() or plate_progress >= 0.0
@@ -108,6 +112,13 @@ func configure(parts: Dictionary, evaluator: RefCounted, scene: Node3D, view_cam
 	motor_audio.volume_db = -10.0
 	motor_audio.bus = AudioMix.SCREWDRIVER
 	add_child(motor_audio)
+	plate_click = AudioStreamPlayer.new()
+	plate_click.name = "PlateLatch"
+	plate_click.stream = CABLE_SOUND
+	plate_click.pitch_scale = 1.2
+	plate_click.volume_db = CABLE_GAIN_DB
+	plate_click.bus = AudioMix.SCREWDRIVER
+	add_child(plate_click)
 	cable_audio = AudioStreamPlayer.new()
 	cable_audio.name = "FanCableSound"
 	cable_audio.stream = CABLE_SOUND
@@ -321,7 +332,7 @@ func toggle_cable() -> bool:
 		# ...and clicks home as it seats.
 		if cable_connected: play_cable(1.0)
 		changed.emit()
-		notice.emit("Fan cable connected." if cable_connected else "Fan cable unplugged. Cooler screws are now accessible with the screwdriver."))
+		notice.emit("Fan cable connected." if cable_connected else "Fan cable unplugged. Use a screwdriver or the screw plate on the rear screws."))
 	return true
 
 func play_cable(pitch: float) -> void:
@@ -362,7 +373,7 @@ func apply_cable_pose(value: float) -> void:
 func begin_screw(id: String) -> bool:
 	if busy or not can_use.call() or id not in fan_screws + cooler_screws: return false
 	if get_tool.call() == PLATE:
-		notice.emit("The screw plate takes the fan's four screws together: click the fan shroud to stick it on. Single screws need a screwdriver.")
+		notice.emit("Click the fan shroud or back plate in focus. Single screws need a screwdriver.")
 		return false
 	var reinstall: bool = id in removed
 	var check := decision("refit" if reinstall else "remove", id)
@@ -393,7 +404,7 @@ func end_screw() -> void:
 	audio.stop()
 	motor_audio.stop()
 	changed.emit()
-	notice.emit("%s: %d%% — hold the same screw to continue." % [id.replace("-", " "), roundi(turns[id].progress * 100)])
+	notice.emit("%s: %d%% â€” hold the same screw to continue." % [id.replace("-", " "), roundi(turns[id].progress * 100)])
 
 func advance_turn(delta: float) -> void:
 	if active_screw.is_empty(): return
@@ -415,34 +426,37 @@ func pose_screw(id: String, progress: float, reinstall := false) -> void:
 	part.position += home.basis.y * 0.34 * out
 	part.basis = home.basis * Basis(Vector3.UP, (-1.0 if reinstall else 1.0) * TAU * 3 * progress)
 
-## Why the screw plate cannot go on the fan now ("" when it can): every fan screw must still be
-## in, free of glue, and allowed out by the service rules.
-func plate_block() -> String:
+func plate_block(rear := false) -> String:
 	if busy or not can_use.call(): return "Finish what you are doing first."
-	if fan_screws.any(func(id): return id in removed): return "The plate takes the fan's four screws together, and some are already out. Use a screwdriver for the rest."
-	for id in fan_screws:
+	var screws := cooler_screws if rear else fan_screws
+	if rear and cable_connected: return "Unplug the fan cable by hand before removing the back plate screws."
+	if screws.size() != 4: return "This screw pattern does not fit the plate."
+	for id in screws:
+		if id in removed: return "Some screws are already out. Use a screwdriver for the rest."
+		if turns.has(id): return "Finish turning the loose screw with a screwdriver first."
 		var check := decision("remove", id)
 		if not check.allowed: return check.reason
 		var sealed: String = screw_block.call(id)
 		if sealed != "": return sealed
 	return ""
 
-## Sticks the magnetic plate onto the fan shroud: its bits back all four fan screws out at once.
-func stick_plate() -> bool:
+func stick_plate(rear := false) -> bool:
 	if get_tool.call() != PLATE: return false
-	var reason := plate_block()
+	var reason := plate_block(rear)
 	if reason != "":
 		notice.emit(reason)
 		return false
+	plate_rear = rear
+	if rear and not muted: plate_click.play()
 	plate_progress = 0.0
 	changed.emit()
-	notice.emit("Plate on: its four bits back the fan screws out together.")
+	notice.emit("Removing all four screws together.")
 	return true
 
 func advance_plate(delta: float) -> void:
 	if plate_progress < 0.0: return
 	plate_progress = minf(1.0, plate_progress + maxf(0.0, delta) / PLATE_TIME)
-	for id in fan_screws: pose_screw(id, plate_turn())
+	for id in plate_screws(): pose_screw(id, plate_turn())
 	changed.emit()
 	if plate_progress >= 1.0: complete_plate()
 
@@ -450,23 +464,24 @@ func advance_plate(delta: float) -> void:
 func plate_turn() -> float:
 	return clampf((plate_progress - PLATE_SEAT) / (1.0 - PLATE_SEAT), 0.0, 1.0) if plate_progress >= 0.0 else 0.0
 
-## Where the plate sits on the fan when its bits meet the screw heads: centred on the fan's screw
-## pattern in the screws' parent (the cooler assembly), in world space. The plate is modelled on
-## that pattern (scripts/blender/add_power_tools.py), so it takes the parent's scale.
-func plate_seat() -> Transform3D:
-	if fan_screws.is_empty(): return Transform3D.IDENTITY
+## Use the original seats even as the screws turn. Rear screws point out of the opposite face.
+func plate_frame(rear := plate_rear) -> Transform3D:
+	var screws := cooler_screws if rear else fan_screws
+	var first: Transform3D = contract.homes[screws[0]].transform
 	var center := Vector3.ZERO
-	for id in fan_screws: center += contract.homes[id].transform.origin
-	center /= fan_screws.size()
-	var parent: Node3D = contract.homes[fan_screws[0]].parent
-	return parent.global_transform * Transform3D(Basis.IDENTITY, center + Vector3.UP * PLATE_REST)
+	for id in screws: center += contract.homes[id].transform.origin
+	return Transform3D(first.basis.orthonormalized(), center / screws.size())
 
-## The four screws come away on the plate's magnets and drop into the tray's fan row together.
+func plate_seat(rear := plate_rear) -> Transform3D:
+	var screws := cooler_screws if rear else fan_screws
+	var parent: Node3D = contract.homes[screws[0]].parent
+	return parent.global_transform * plate_frame(rear).translated_local(Vector3.UP * PLATE_REST)
+
 func complete_plate() -> void:
 	plate_progress = -1.0
 	motor_audio.stop()
 	var flights: Array = []
-	for id in fan_screws:
+	for id in plate_screws():
 		removed.append(id)
 		var part: Node3D = contract.objects[id]
 		part.reparent(world, true)
@@ -482,7 +497,7 @@ func complete_plate() -> void:
 		for flight in flights: flight[0].global_transform = flight[2]
 		moving = false
 		changed.emit()
-		notice.emit("Four fan screws in the tray. Unplug the fan cable, then lift the fan off."))
+		notice.emit("Four back plate screws in the tray." if plate_rear else "Four fan screws in the tray. Check the cable is unplugged, then lift the fan off."))
 
 func complete_screw(id: String) -> void:
 	var part: Node3D = contract.objects[id]
@@ -653,6 +668,7 @@ func set_muted(value: bool) -> void:
 		audio.stop()
 		motor_audio.stop()
 		cable_audio.stop()
+		plate_click.stop()
 	changed.emit()
 
 func _process(delta: float) -> void:

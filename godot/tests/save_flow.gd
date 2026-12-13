@@ -181,6 +181,8 @@ func round_trip() -> void:
 	await capture("save-loaded-disassembled")
 	# The loaded card is a working repair: put right, it goes back and is paid.
 	await b.debug_fix_and_return()
+	b.delivery_window.arrival_delay = 0.1
+	await preload("res://tests/pay_customer.gd").settle(jobs, {})
 	expect(jobs.last_result.get("paid", false) and jobs.queue.is_empty(), "The loaded card could not be finished and paid: %s" % [jobs.last_result.get("left")])
 	await free_bench(b)
 
@@ -285,6 +287,8 @@ func scenarios() -> void:
 	expect(old_town.jobs.neighbourhood.unlocked == 1, "Old Town was open before the return")
 	await stand_at_card(old_town)
 	await old_town.debug_fix_and_return()
+	old_town.delivery_window.arrival_delay = 0.1
+	await preload("res://tests/pay_customer.gd").settle(old_town.jobs, {})
 	expect(old_town.jobs.last_result.get("stars", 0) >= 3 and old_town.jobs.neighbourhood.unlocked == 2, "A good return did not open Old Town: %s stars" % old_town.jobs.last_result.get("stars"))
 	await free_bench(old_town)
 
