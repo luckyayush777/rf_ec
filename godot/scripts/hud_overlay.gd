@@ -65,6 +65,8 @@ var gain_motion: Tween
 func configure(world: Node3D) -> void:
 	bench = world
 	bench.jobs.returned.connect(show_receipt)
+	if bench.delivery_window != null:
+		bench.delivery_window.arrived.connect(refresh_bar)
 	refresh()
 
 func _process(delta: float) -> void:

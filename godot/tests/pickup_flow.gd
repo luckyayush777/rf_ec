@@ -142,16 +142,14 @@ func run() -> void:
 	var tech: Dictionary = jobs.make_job(["dust"], "tech")
 	jobs.offers[0] = tech
 	expect(jobs.accept(tech.id), "The tech job could not be accepted during the collection")
-	expect(hatch.state == "waiting" and hatch.busy() and not hatch.visitor_coming(), "The tech's parcel waited behind the collection (%s)" % hatch.state)
+	expect(bench.delivery_box.location == "sill" and not hatch.busy() and not hatch.visitor_coming(), "The tech's parcel waited behind the collection (%s)" % hatch.state)
 	expect(await wait_for(func(): return collector.state == "waiting"), "The happy customer never reached the ledge")
 	expect(collector.pieces.Face_happy.visible and "Works perfectly" in collector.bubble_label.text, "The happy customer did not look happy and say so")
 	if capturing():
 		await create_timer(0.4).timeout
 		await stand(bench, Vector3(28.0, -4.43, -7.0), collector.global_position + Vector3(0, 6.5, 0))
 		await capture("pickup-happy")
-	expect(await wait_for(func(): return bench.delivery_box.location == "sill"), "The tech's parcel never came through the trade slot")
 	expect(bench.delivery_box.global_position.distance_to(hatch.slot_transform().origin) < 0.01, "The tech's parcel did not land inside the trade slot")
-	# The hurried collector may already have gone by the time the parcel lands.
 	expect(await wait_for(func(): return not hatch.collecting()), "The happy collection did not finish")
 	# The tech's card goes back by courier: nobody comes to the hatch for it.
 	await fetch(bench, tech)

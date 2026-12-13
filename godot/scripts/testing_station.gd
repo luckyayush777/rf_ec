@@ -42,7 +42,9 @@ const AIR_COAST := 2.5
 ## The jet keeps driving the rotor this long after the last frame it hit it.
 const AIR_HOLD_MSEC := 150
 var air_until := 0
-var air_spun := false
+var freewheeling := false
+var spin_direction := 1.0
+var fan_dust := 0.0
 ## Rocking the seated card in its slot (the wiggle test). The card tilts about its connector
 ## line on a damped spring; gpu_connector.gd reads the angle to open a lifted finger.
 const ROCK_LIMIT := 0.06
@@ -136,14 +138,20 @@ func _process(delta: float) -> void:
 	update_rock(delta)
 	if rotor == null: return
 	var running := installed and not moving
-	var blown := not running and Time.get_ticks_msec() < air_until
-	if running: air_spun = false
-	elif blown: air_spun = true
+	var blown := Time.get_ticks_msec() < air_until and can_freewheel()
+	if running or blown:
+		freewheeling = blown
+		spin_direction = 1.0
 	var target_demand := clampf(1.0 - float(cleaning.progress), 0.0, 1.0)
 	fan_demand = lerpf(fan_demand, target_demand, 1.0 - exp(-delta * 3.0))
-	var target_speed := lerpf(CLEAN_FAN_SPEED, DIRTY_FAN_SPEED, fan_demand) if running else AIR_FAN_SPEED if blown else 0.0
-	fan_speed = move_toward(fan_speed, target_speed, delta * (AIR_SPIN_UP if blown else AIR_COAST if air_spun else 10.0))
-	if fan_speed == 0.0: air_spun = false
+	var target_speed := lerpf(CLEAN_FAN_SPEED, DIRTY_FAN_SPEED, fan_demand) if running else 0.0
+	var rate := 10.0
+	if freewheeling:
+		fan_dust = 1.0 - cleaning.part_progress("fan-assembly")
+		target_speed = lerpf(AIR_FAN_SPEED, 2.1, fan_dust) if blown else 0.0
+		rate = lerpf(AIR_SPIN_UP, 2.8, fan_dust) if blown else lerpf(AIR_COAST, 8.0, fan_dust)
+	fan_speed = move_toward(fan_speed, target_speed, delta * rate)
+	if fan_speed == 0.0: freewheeling = false
 	update_fan_audio(running)
 	# A stopped fan belongs to the bench: restore the authored pose once, then leave the
 	# rotor and sticker free for service (gpu_bearing.gd pulls and peels them).
@@ -153,7 +161,17 @@ func _process(delta: float) -> void:
 			rotor.transform = rotor_home
 			fan_label.transform = label_home
 		return
-	fan_angle = fposmod(fan_angle + fan_speed * TAU * delta, TAU)
+	var flutter := 1.0 + 0.14 * fan_dust * sin(fan_angle) if freewheeling else 1.0
+	fan_angle = fposmod(fan_angle + spin_direction * fan_speed * flutter * TAU * delta, TAU)
+	# Ease the last fraction of a turn into the service pose instead of snapping
+	# the sticker back on the final frame. Remaining travel under constant drag is v²/2a.
+	if freewheeling and not blown:
+		var remaining := spin_direction * TAU * fan_speed * fan_speed / (2.0 * rate)
+		var offset := wrapf(fan_angle + remaining, -PI, PI)
+		var settle_time := lerpf(0.65, 0.12, fan_dust)
+		var time_left := fan_speed / rate
+		var previous := smoothstep(0.0, settle_time, time_left + delta)
+		fan_angle -= offset * (1.0 - smoothstep(0.0, settle_time, time_left) / previous)
 	# glTF converts Blender's rotor Z axis to Godot Y. Preserve imported bases.
 	var spin := Transform3D(Basis(Vector3.UP, fan_angle), Vector3.ZERO)
 	rotor.transform = rotor_home * spin
@@ -193,23 +211,40 @@ func make_grind_stream() -> AudioStreamWAV:
 
 func update_fan_audio(running: bool) -> void:
 	for player in [quiet_audio, loud_audio]:
-		if running and not player.playing: player.play(1.0)
-		elif not running: player.stop()
+		var active: bool = running or (freewheeling and player == quiet_audio)
+		if active and not player.playing: player.play(1.0)
+		elif not active: player.stop()
 	var spin_gain := clampf(fan_speed / CLEAN_FAN_SPEED, 0.0, 1.0)
 	# Preserve the recordings' character; add the stronger layer as dust rises.
-	quiet_audio.volume_db = -80.0 if muted else linear_to_db(maxf(0.0001, spin_gain * lerpf(0.35, 0.15, fan_demand)))
+	var quiet_gain := lerpf(0.35, 0.15, fan_demand)
+	quiet_audio.pitch_scale = 1.0
+	if freewheeling:
+		quiet_gain = 0.42 * (1.0 - fan_dust * (0.35 + 0.22 * sin(fan_angle)))
+		quiet_audio.pitch_scale = 0.65 + 0.65 * fan_speed / AIR_FAN_SPEED
+	quiet_audio.volume_db = -80.0 if muted else linear_to_db(maxf(0.0001, spin_gain * quiet_gain))
 	loud_audio.volume_db = -80.0 if muted else linear_to_db(maxf(0.0001, spin_gain * fan_demand))
 	# A rotor spun by the air blower grinds on a dry bearing too: a bench-side diagnosis.
-	var grinding: bool = (running or air_spun) and bearing != null and bearing.dry
+	var grinding: bool = (running or freewheeling) and bearing != null and bearing.dry
 	if grinding and not grind_audio.playing: grind_audio.play()
 	elif not grinding and fan_speed == 0.0: grind_audio.stop()
 	grind_audio.volume_db = -80.0 if muted or bearing == null or not bearing.dry else linear_to_db(maxf(0.0001, spin_gain * 0.6))
 
-## Called each frame the air blower's jet hits the rotor. A pulled rotor or peeled sticker is
-## left alone, and a powered fan is already driven by its motor.
+## Leave the rotor alone while powered or in bearing service.
+func can_freewheel() -> bool:
+	return not installed and not moving and (bearing == null or (not bearing.moving and bearing.opened.is_empty()))
+
 func blow_fan() -> void:
-	if installed or moving or (bearing != null and not bearing.opened.is_empty()): return
+	if not can_freewheel(): return
 	air_until = Time.get_ticks_msec() + AIR_HOLD_MSEC
+
+## Keep speed unsigned for the bearing service interlock, even on a backwards flick.
+func flick_fan(strength: float) -> void:
+	if not can_freewheel() or is_zero_approx(strength): return
+	air_until = 0
+	freewheeling = true
+	spin_direction = signf(strength)
+	fan_dust = 1.0 - cleaning.part_progress("fan-assembly")
+	fan_speed = minf(absf(strength), 1.0) * lerpf(6.5, 1.8, fan_dust)
 
 func build_display_cable() -> void:
 	var cable := Node3D.new()

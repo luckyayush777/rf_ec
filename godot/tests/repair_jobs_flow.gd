@@ -175,7 +175,7 @@ func run() -> void:
 	await process_frame
 	expect(jobs.queue.size() == 1 and jobs.active().id == offer.id and jobs.active().state == "boxed", "Clicking Accept did not take the job")
 	expect(computer.mouse_clicks == clicks_before + 1, "Clicking on the page made no mouse click sound")
-	expect(bench.delivery_box.location == "outside" and bench.delivery_window.busy() and jobs.offers.size() == jobs.OFFER_COUNT,
+	expect(bench.delivery_box.location == "sill" and not bench.delivery_window.busy() and jobs.offers.size() == jobs.OFFER_COUNT,
 		"The parcel was not sent to the hatch or the board was not refilled")
 	expect(not jobs.accept(jobs.offers[0].id) and jobs.queue.size() == jobs.MAX_QUEUE, "A second job fit on a one-card bench")
 	computer.tab = "board"

@@ -80,10 +80,19 @@ func run() -> void:
 	view.direction = (fan.global_basis.y.normalized() + fan.global_basis.z.normalized() * 0.5).normalized()
 	view.update_camera()
 	await capture("fan-bearing-sticker")
+	var blade := fan.find_child("fan-blade-1", true, false) as MeshInstance3D
+	click(view, screen(view, blade))
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	view._input(release)
+	expect(station.fan_speed > 0 and view.mode == "service", "Detached blade flick lifted the fan or failed to spin")
+	station._process(3.0)
 	var cap: MeshInstance3D = fan.find_child("fan-hub-cap", true, false)
 	expect(bearing.click_target(view.pick.hit_at(screen(view, cap)).get("mesh")) == "hub-label", "Hub sticker was not the click target")
 	click(view, screen(view, cap))
 	expect(bearing.moving and bearing.peel_audio.playing, "Peeling did not start with its recording")
+	station.flick_fan(1.0)
+	expect(station.fan_speed == 0, "Flick interrupted sticker peel")
 	await create_timer(bearing.peel_time() + 0.15).timeout
 	expect("hub-label" in bearing.opened and not cap.visible, "Sticker did not peel off")
 	expect(notices.any(func(text: String): return "peeled" in text), "Peeling gave no notice")

@@ -1,6 +1,6 @@
 extends SceneTree
 ## The right-wall window and mountain view, the day/night cycle from the shop clock, the hatch
-## shutter's sounds, a tech's parcel rolling in through the trade slot beside the hatch and
+## shutter's sounds, a tech's parcel ready at the trade slot beside the hatch and
 ## carried to the repair desk, and ending the day through the front door. `-- --capture`
 ## writes the views to build/.
 var failures: Array[String] = []
@@ -206,36 +206,20 @@ func run() -> void:
 	hatch.set_muted(false)
 	while not shutter_down[0]: await process_frame
 
-	# Accepting a tech's job sends the parcel by courier to the trade slot beside the hatch:
-	# nothing on the desk, nothing to open yet, nobody walking it up, and the shutter stays down.
+	# The parcel is clickable on the counter in the same frame as acceptance.
 	var offer: Dictionary = jobs.offers[0]
-	var accepted_at := Time.get_ticks_msec()
 	expect(jobs.accept(offer.id), "The job could not be accepted")
-	expect(box.location == "outside" and not box.visible and hatch.state == "waiting", "The parcel did not wait outside")
+	expect(box.location == "sill" and box.visible and box.get_meta("action") == "parcel" and not hatch.busy(), "Tech parcel was not immediately ready")
+	expect(box.global_transform.is_equal_approx(hatch.slot_transform()), "Tech parcel did not start on the trade counter")
+	expect("trade slot" in bench.hud.overlay.hatch.text, "HUD did not show the trade parcel on acceptance")
+	expect(is_zero_approx(hatch.opening) and not hatch.audio.playing, "The shutter moved for a tech parcel")
 	expect(jobs.is_tech(offer) and hatch.visitor == null and not hatch.visitor_coming(), "A tech's couriered card came with a visitor")
 	jobs.unbox()
-	expect(not jobs.busy and jobs.active().state == "boxed", "A parcel still outside could be unboxed")
+	expect(not jobs.busy and jobs.active().state == "boxed", "A parcel still on the counter could be unboxed")
 	expect("trade slot" in bench.hud.status_label.text, "The status did not point at the trade slot: %s" % bench.hud.status_label.text)
 	var slot: Transform3D = hatch.slot_transform()
 	expect(slot.origin.z > Room.SLOT_Z.x and slot.origin.z < Room.SLOT_Z.y and slot.origin.z > Room.HATCH_Z.y, "The trade slot's counter spot was not beside the hatch")
 	await stand(bench, Vector3(25.0, -4.43, -2.0), Vector3(Room.WALL_X.x, 0.4, slot.origin.z))
-	while hatch.state == "waiting": await process_frame
-	var waited := (Time.get_ticks_msec() - accepted_at) / 1000.0
-	expect(waited > 2.0 and waited < 3.2, "The courier's parcel reached the chute after %.2f s, not 2-3 s" % waited)
-	expect(hatch.state == "posting" and box.visible and box.global_position.x > Room.WALL_X.y, "The parcel was not left on the chute outside")
-	# It rolls in, pushing the flap open; the shutter never moves.
-	var widest := 0.0
-	var shot := false
-	while hatch.state == "posting":
-		widest = maxf(widest, -hatch.flap.rotation.z)
-		if not shot and box.global_position.x < Room.WALL_X.x + Room.SLOT_PANEL_X.y and box.global_position.x > Room.WALL_X.x - 0.3:
-			shot = true
-			await capture("outside-trade-slot")
-		expect(is_zero_approx(hatch.opening) and not hatch.audio.playing, "The shutter moved for a tech's parcel")
-		await process_frame
-	expect(widest > hatch.FLAP_OPEN * 0.9, "The parcel did not push the slot's flap open (%.2f rad)" % widest)
-	while hatch.busy(): await process_frame
-	expect(is_zero_approx(hatch.flap.rotation.z), "The slot's flap did not swing shut")
 	expect(box.location == "sill" and box.visible and box.get_meta("action") == "parcel", "The parcel did not land on the counter")
 	expect(box.global_transform.origin.distance_to(slot.origin) < 0.01, "The parcel was not on the counter inside the trade slot")
 	expect(is_zero_approx(hatch.opening) and hatch.slats.all(func(slat): return slat.visible), "The shutter was not down")

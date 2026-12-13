@@ -17,6 +17,9 @@ var direction := Vector3(0, 1, 0.1)
 var distance := 5.0
 var zoom := 1.0
 var rotating := false
+var flick_tangent := Vector2.ZERO
+var flick_origin := Vector2.ZERO
+var flick_travel := 0.0
 var status: Label
 var progress: ProgressBar
 var was_captured := false
@@ -396,6 +399,8 @@ func frame_view() -> void:
 		status.text = "FAN SERVICE  /  " + ("Click the rotor to refit it" if "fan-rotor" in bench.bearing.opened else
 			"Click the hub to pull the rotor out" if "hub-label" in bench.bearing.opened else
 			"Click the hub sticker to peel it off") + "   •   RMB drag: rotate   •   Wheel: zoom"
+	if can_flick():
+		status.text = "Click or drag a blade to flick it   •   " + ("Click hub sticker to peel   •   " if subject == bench.bearing.fan else "") + "T: tools   •   RMB: rotate   •   Wheel: zoom"
 	if mode == "service" and bench.tools.equipped_tool in bench.tools.GLUE_TOOLS:
 		status.text = "WARRANTY GLUE  /  " + ("Hold LMB to heat every blob facing you until they go soft and glossy; flip for the other side" if bench.tools.equipped_tool == "heat-gun" else
 			"Hold LMB on softened glue to suck it off") + ("" if not bench.glue.sealed.is_empty() else ". No glue left on this card") + "   •   RMB drag: rotate   •   Wheel: zoom"
@@ -516,6 +521,25 @@ func sync_proxies() -> void:
 	pick.entries = visible_entries
 	pick.targets = subject_targets.filter(func(target): return contains_subject(target.node) and target.node.is_visible_in_tree())
 
+func can_flick() -> bool:
+	return mode == "service" and bench.tools.equipped_tool == "" and contains_subject(bench.bearing.fan) and bench.testing_station.can_freewheel()
+
+func begin_flick(hit: Dictionary, at: Vector2) -> void:
+	var rotor: Node3D = bench.testing_station.rotor
+	var radial: Vector3 = hit.point - rotor.global_position
+	var tangent := rotor.global_basis.y.normalized().cross(radial)
+	flick_tangent = (camera.unproject_position(hit.point + tangent) - at).normalized()
+	flick_origin = at
+	flick_travel = 0.0
+
+func release_flick() -> void:
+	if flick_tangent == Vector2.ZERO: return
+	flick_tangent = Vector2.ZERO
+	if not can_flick() or not bench.ready_for_action(): return
+	# A tap gives a repeatable test. A swipe chooses direction and strength.
+	var strength := 0.8 if absf(flick_travel) < 5.0 else signf(flick_travel) * clampf(absf(flick_travel) / 75.0, 0.4, 1.0)
+	bench.testing_station.flick_fan(strength)
+
 func view_input(event: InputEvent) -> void:
 	if mode == "": return
 	if event is InputEventMouse: cleaning_pointer = event.position
@@ -523,7 +547,9 @@ func view_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			rotating = event.pressed
 		elif event.button_index == MOUSE_BUTTON_LEFT:
-			if not event.pressed: bench.cancel_press()
+			if not event.pressed:
+				release_flick()
+				bench.cancel_press()
 			elif bench.ready_for_action():
 				var hit: Dictionary = pick.hit_at(event.position)
 				var opening: String = bench.bearing.click_target(hit.get("mesh")) if mode == "service" else ""
@@ -555,7 +581,9 @@ func view_input(event: InputEvent) -> void:
 					selected_screw = hit.target.get_meta("part_id")
 					bench.service.begin_screw(selected_screw)
 				elif mode == "service" and bench.tools.equipped_tool == "":
-					if hit.get("action") == "cable":
+					if hit.has("mesh") and hit.mesh.name.begins_with("fan-blade-") and can_flick():
+						begin_flick(hit, event.position)
+					elif hit.get("action") == "cable":
 						bench.service.toggle_cable()
 					elif hit.get("action") == "assembly" and bench.service.held_part == "":
 						var part_id: String = hit.target.get_meta("part_id")
@@ -569,6 +597,8 @@ func view_input(event: InputEvent) -> void:
 		elif event.pressed and not bench.service.busy and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			zoom = clampf(zoom * (0.9 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.1), min_zoom(), 1.6)
 			update_camera()
+	elif event is InputEventMouseMotion and flick_tangent != Vector2.ZERO:
+		flick_travel = (event.position - flick_origin).dot(flick_tangent)
 	elif event is InputEventMouseMotion and plate_dragging:
 		stretch_plate(event.position)
 	elif event is InputEventMouseMotion and rotating and mode == "service" and not bench.service.busy:
@@ -591,6 +621,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and not event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
+			release_flick()
 			plate_dragging = false
 			plate_extension = 0.0
 			bench.service.end_screw()
@@ -612,7 +643,7 @@ func return_equipped_tool() -> void:
 	bench.cancel_press()
 	await bench.tools.return_tool()
 	if bench.tools.equipped_tool != "": return
-	status.text = "Tool returned. Click the cable or a loosened part to handle it; RMB rotates the view."
+	status.text = "Tool returned. Click or drag a blade to flick it. Use the shroud to lift a loosened fan." if can_flick() else "Tool returned. Click the cable or a loosened part to handle it; RMB rotates the view."
 
 func clean_under_pointer(delta: float) -> void:
 	if mode != "service" or not bench.tools.blower_equipped() or not bench.ready_for_action(): return
@@ -734,6 +765,7 @@ func subject_cleaning_progress() -> float:
 	return 1.0 - remaining / total if total > 0 else 1.0
 
 func close() -> void:
+	flick_tangent = Vector2.ZERO
 	bench.cancel_press()
 	mode = ""
 	rotating = false
@@ -747,6 +779,7 @@ func close() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		flick_tangent = Vector2.ZERO
 		plate_dragging = false
 		plate_extension = 0.0
 		rotating = false

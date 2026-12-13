@@ -491,7 +491,7 @@ func accept(id: int) -> bool:
 		var tech := is_tech(job)
 		var regular := send_for(job)
 		var hatch: Node3D = bench.get("delivery_window")
-		notice.emit((("Job #%d accepted. %s's card is on its way to the trade slot beside the delivery hatch." if tech else
+		notice.emit((("Job #%d accepted. %s's card is ready on the counter by the trade slot beside the delivery hatch." if tech else
 			"Job #%d accepted. %s is bringing the card up the path to the delivery hatch under the window.") % [job.id, job.customer]
 			if hatch != null else "Job #%d accepted. %s's card is boxed on the repair desk." % [job.id, job.customer])
 			+ ("" if regular == "" else " " + regular))
@@ -506,8 +506,8 @@ func send_for(job: Dictionary) -> String:
 	var tech := is_tech(job)
 	var regular := regular_text(job)
 	if not tech: roll_person(job)
-	pack(job)
 	var hatch: Node3D = bench.get("delivery_window")
+	pack(job, hatch == null)
 	if hatch != null: hatch.receive({} if tech else job.person, "" if tech else speech(job.complaint, regular != ""))
 	return regular
 

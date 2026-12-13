@@ -134,6 +134,47 @@ func run() -> void:
 	expect(station.rotor.transform.is_equal_approx(station.rotor_home) and not station.grind_audio.playing,
 		"Coasted fan did not restore its rotor or stop grinding")
 	await capture("air-blower-focus-cleaned")
+	await view.return_equipped_tool()
+	await settle(bench)
+	dust.reset_dust(true)
+	await capture("fan-flick")
+	down.position = blade_screen
+	down.pressed = true
+	view.view_input(down)
+	down.pressed = false
+	view.view_input(down)
+	var dirty_speed: float = station.fan_speed
+	expect(dirty_speed > 0 and dirty_speed < 2, "A tap on a dusty blade should give a short spin")
+	station._process(0.3)
+	expect(station.fan_speed == 0, "Dusty flick did not stop quickly")
+	station.blow_fan()
+	station._process(0.5)
+	var dirty_jet: float = station.fan_speed
+	dust.clean_part("fan-assembly")
+	station.blow_fan()
+	station._process(0.5)
+	expect(dirty_jet > 0 and station.fan_speed > dirty_jet * 2, "Clearing just the fan did not free it under the jet")
+	station.air_until = 0
+	station._process(3.0)
+	down.pressed = true
+	view.view_input(down)
+	down.pressed = false
+	view.view_input(down)
+	expect(station.fan_speed > dirty_speed * 3, "The same tap did not spin the clean fan faster")
+	station._process(1.0)
+	expect(station.fan_speed > 2 and station.quiet_audio.playing and not station.loud_audio.playing, "Clean fan did not coast with an unpowered whir")
+	station._process(2.0)
+	down.pressed = true
+	view.view_input(down)
+	var drag := InputEventMouseMotion.new()
+	drag.position = blade_screen - view.flick_tangent * 80.0
+	view.view_input(drag)
+	down.pressed = false
+	view.view_input(down)
+	expect(station.spin_direction < 0 and station.fan_speed > 5, "Reverse blade swipe failed")
+	expect(not bench.bearing.operate("hub-label") and bench.bearing.last_denial.contains("stop spinning"), "Reverse flick bypassed bearing guard")
+	station._process(3.0)
+	expect(not station.quiet_audio.playing and not station.grind_audio.playing, "Flick audio continued at rest")
 	view.close()
 	bench.queue_free()
 	await process_frame

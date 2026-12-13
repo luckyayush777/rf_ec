@@ -97,6 +97,7 @@ func run() -> void:
 	expect((gpu.find_child("board-top", true, false) as MeshInstance3D).mesh.surface_get_material(0).albedo_color == seen.Lotac, "A repeated brand did not restore its original scheme")
 	untouched.free()
 	bench.queue_free()
-	await process_frame
+	# Let the audio server release the last return's payment playback before quitting.
+	await create_timer(0.3).timeout
 	print("PASS: three consistent brand palettes, isolated imported materials, live focus colours, branded retail packaging, side placement and next-job reset" if failures.is_empty() else "FAIL: " + str(failures))
 	quit(0 if failures.is_empty() else 1)
