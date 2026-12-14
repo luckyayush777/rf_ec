@@ -2,23 +2,25 @@
 extends Node3D
 ## Segmented canvas physically winds around a roll; pockets follow the fabric.
 const GameMode = preload("res://scripts/game_mode.gd")
-## Tool pockets in roll order: open x position, height, scale and reveal threshold while
-## unrolling (shortly after the pocket's strip lies flat).
+## Height and scale in default pocket order.
 const POCKETS := {
-	"Screwdriver": [-2.625, 0.4, 0.78, 0.082],
-	"ElectricScrewdriver": [-1.875, 0.42, 0.72, 0.173],
-	"ScrewPlate": [-1.125, 0.42, 0.26, 0.264],
-	"DevBlower": [-0.375, 0.43, 0.7, 0.355],
-	"Spudger": [0.375, 0.36, 0.78, 0.445],
-	"IpaWipe": [1.125, 0.38, 0.7, 0.536],
-	"PasteSyringe": [1.875, 0.37, 0.78, 0.627],
-	"FanOiler": [2.625, 0.37, 0.78, 0.718],
-	"AirBlower": [3.375, 0.4, 0.62, 0.809],
-	"Loupe": [4.125, 0.37, 0.85, 0.9],
-	"SuctionPen": [4.875, 0.32, 0.72, 0.985]}
+	"Screwdriver": [0.4, 0.78],
+	"ElectricScrewdriver": [0.42, 0.72],
+	"ScrewPlate": [0.42, 0.26],
+	"DevBlower": [0.43, 0.7],
+	"Spudger": [0.36, 0.78],
+	"IpaWipe": [0.38, 0.7],
+	"PasteSyringe": [0.37, 0.78],
+	"FanOiler": [0.37, 0.78],
+	"AirBlower": [0.4, 0.62],
+	"Loupe": [0.37, 0.85],
+	"SuctionPen": [0.32, 0.72],
+	"WideScraper": [0.36, 0.78],
+	"VeilDrop": [0.4, 0.85]}
 ## Canvas strips are 0.15 wide; pockets sit on every fifth strip from the third. The roll
 ## unrolls rightward from its fixed left edge.
-const STRIPS := 55
+const STRIPS := 75
+var capacity := 15
 const STRIP_WIDTH := 0.15
 const LEFT_EDGE := 3.0
 var strips: Array[Node3D] = []
@@ -63,7 +65,7 @@ func _ready() -> void:
 		for z in [-1.61, 1.61]:
 			box(strip, Vector3(0, 0.034, z), Vector3(0.15, 0.025, 0.07), trim)
 			box(strip, Vector3(0, 0.051, z), Vector3(0.085, 0.009, 0.012), seam)
-	for i in range(POCKETS.size()):
+	for i in range(STRIPS / 5):
 		var strip: Node3D = strips[2 + i * 5]
 		box(strip, Vector3(0, 0.11, 0.52), Vector3(0.66, 0.16, 1.45), trim)
 		box(strip, Vector3(0, 0.2, 0.55), Vector3(0.62, 0.045, 1.34), cloth)
@@ -80,16 +82,22 @@ func _ready() -> void:
 		var tool := get_node_or_null(NodePath(tool_name)) as Node3D
 		if tool == null: continue
 		var pocket: Array = POCKETS[tool_name]
-		tool.position = Vector3(pocket[0], pocket[1], -0.1)
+		tool.position = Vector3(pocket_x(POCKETS.keys().find(tool_name)), pocket[0], -0.1)
 		tool.rotation = Vector3(0, PI / 2, 0)
-		tool.scale = Vector3.ONE * pocket[2]
+		tool.scale = Vector3.ONE * pocket[1]
 		tool.set_meta("roll_home", tool.transform)
+		tool.set_meta("pocket", POCKETS.keys().find(tool_name))
 	set_opening(0.0)
+
+func pocket_x(index: int) -> float:
+	return -LEFT_EDGE + (index + 0.5) * 5.0 * STRIP_WIDTH
 
 func set_opening(value: float) -> void:
 	opening = value
-	var flat := value * STRIPS * STRIP_WIDTH
+	var flat := value * capacity * 5 * STRIP_WIDTH
 	for i in range(strips.size()):
+		strips[i].visible = i < capacity * 5
+		if not strips[i].visible: continue
 		var length := (i + 0.5) * STRIP_WIDTH
 		var angle := maxf(0, length - flat) / 0.56
 		var radius := 0.56 + angle * 0.009
@@ -101,4 +109,4 @@ func set_opening(value: float) -> void:
 		if tool != null and tool.has_meta("roll_home"):
 			var open_home: Transform3D = tool.get_meta("roll_home")
 			tool.position.x = open_home.origin.x + LEFT_EDGE * (1 - value)
-			tool.visible = not tool.get_meta("shop_locked", false) and value > POCKETS[tool_name][3] and (tool_name != "DevBlower" or GameMode.dev())
+			tool.visible = not tool.get_meta("shop_locked", false) and value > (int(tool.get_meta("pocket")) + 0.75) / capacity and (tool_name != "DevBlower" or GameMode.dev())

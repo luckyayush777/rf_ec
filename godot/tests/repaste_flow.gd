@@ -300,6 +300,15 @@ func run() -> void:
 	await switch_tool(bench, "paste-syringe")
 	expect(await open_face(bench, bench.gpu, "gpu") and view.paste_face() == "die", "Syringe view lost the die")
 	var die_layer: MeshInstance3D = paste.faces.die.mesh
+	# Simulate a focused game window for the synthetic pointer press.
+	view.window_focused = true
+	hover(view, view.camera.unproject_position(die_layer.global_position))
+	press(view, view.cleaning_pointer)
+	view.show_precision_tool(0.15)
+	var syringe: Node3D = view.precision_view.models["paste-syringe"]
+	expect(syringe.is_visible_in_tree(), "Missing syringe in focus")
+	expect(syringe.get_node("Thumb").position.x > -0.9, "Syringe plunger did not move")
+	paste.end()
 	squeeze_at(bench, view, view.camera.unproject_position(die_layer.global_position), 0.29)
 	var bead: float = paste.paste_volume()
 	expect(paste.squeeze_sound.stream != null and paste.squeeze_sound.target > 0.0,

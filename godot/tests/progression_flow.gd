@@ -176,6 +176,22 @@ func run() -> void:
 	var result: Dictionary = jobs.return_card()
 	expect(result.get("paid", false) and result.get("amount", 0) == 25, "Finished starter clean did not pay")
 	expect(jobs.offers.any(func(job): return job.get("exterior_clean", false)), "The board ran out of starter work")
+	# Both upgrades are sequential, charged once, and enforced on the actual roll.
+	expect(shop.bag_slots == 5 and bench.tools.toolbox.capacity == 5, "Wrong starter capacity")
+	expect(shop.purchase("wide-scraper") and shop.purchase("veil-drop"), "Cannot buy upgraded paste tools")
+	expect(shop.price("wide-scraper") == 3 * shop.price("spudger") and shop.price("veil-drop") == 100, "Wrong premium tool prices")
+	expect(not shop.purchase("paste-syringe") and not shop.owns("paste-syringe"), "Sixth pocket tool fit a five-slot bag")
+	expect(shop.purchase("thermal-camera"), "A stand tool took a pocket")
+	shop.set_unlimited(false)
+	jobs.balance = 199
+	expect(not shop.expand_bag() and jobs.balance == 199, "Unaffordable pockets were sold")
+	jobs.balance = 724
+	expect(shop.expand_bag() and shop.bag_slots == 10 and jobs.balance == 524, "First five pockets cost the wrong amount")
+	expect(shop.purchase("paste-syringe") and jobs.missing_equipment(paste_job).is_empty(), "Premium paste kit did not unlock paste jobs")
+	expect("IPA cleaning kit" in jobs.missing_equipment(jobs.make_job(["paste", "bearing"], "tech")), "Veil unlocked shaft service")
+	expect(shop.expand_bag() and shop.bag_slots == 15 and jobs.balance == 0, "Last five pockets cost the wrong amount")
+	shop.set_unlimited(true)
+	expect(not shop.expand_bag() and bench.tools.toolbox.capacity == 15, "Bag exceeded its cap")
 	# A tech's tagged card needs only its tools; a customer's card still needs the placed station.
 	for id in shop.catalog_ids("Tools"):
 		if not shop.owns(id): expect(shop.purchase(id), "Could not buy " + id)

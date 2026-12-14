@@ -86,7 +86,8 @@ func round_trip() -> void:
 	var jobs: Node = a.jobs
 	var shop: Node = a.shop
 	jobs.reseed(4242)
-	for id in ["screwdriver", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "test-station", "thermal-camera", "lighting", "map-display"]:
+	expect(shop.expand_bag(), "Could not expand the starter bag")
+	for id in ["wide-scraper", "veil-drop", "screwdriver", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "test-station", "thermal-camera", "lighting", "map-display"]:
 		expect(shop.purchase(id), "Could not buy " + id)
 	expect(shop.build_expansion(shop.KIT_SQUARES[0]), "Could not build an expansion square")
 	await stand(a, Vector3(21, -4.35, 6), Vector3(18, 0, -5))
@@ -152,6 +153,7 @@ func round_trip() -> void:
 	await create_timer(0.6).timeout
 	jobs = b.jobs
 	shop = b.shop
+	expect(shop.bag_slots == 10 and b.tools.toolbox.capacity == 10, "Purchased pockets did not persist")
 	# The shop clock keeps running between loading and checking.
 	expect(jobs.balance == expected.balance and absf(jobs.shop_minutes - expected.minutes) < 2.0 and jobs.labor_rate == expected.rate,
 		"Money, clock or labour rate changed: %d %f %d" % [jobs.balance, jobs.shop_minutes, jobs.labor_rate])

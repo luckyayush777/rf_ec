@@ -873,7 +873,7 @@ func update_reticle(hit: Dictionary, tools: Node, inspection: Node, service: Nod
 		"test_board": prompt = "[E] Connect GPU"
 		"monitor_power": prompt = "[E] Monitor power"
 		"toolbox": prompt = "[E] Open tools"
-		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen", "electric-screwdriver", "screw-plate": prompt = "[E] Take " + action.replace("-", " ")
+		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "wide-scraper", "veil-drop", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen", "electric-screwdriver", "screw-plate": prompt = "[E] Take " + action.replace("-", " ")
 		# Its glowing cup and knob load it (gpu_paint.gd lights them while it is aimed at).
 		"spray-gun": prompt = "[E] Take spray gun"
 		"paint_colour": prompt = "[E] next paint colour"

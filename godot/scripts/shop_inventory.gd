@@ -17,6 +17,8 @@ const CATALOG := {
 	"electric-screwdriver": {"name": "Electric screwdriver", "price": 150, "section": "Tools", "description": "Spins screws out and back in three times faster than the precision screwdriver. Does every screwdriver job. Rolls into its tool-roll pocket."},
 	"screw-plate": {"name": "Magnetic screw plate", "price": 600, "section": "Tools", "description": "Click the fan shroud or stretch the plate on the back until it clicks to remove or refit four screws at once."},
 	"spudger": {"name": "Plastic spudger", "price": 12, "section": "Tools", "description": "Scrape hardened thermal compound."},
+	"wide-scraper": {"name": "Wide scraper", "price": 36, "section": "Tools", "description": "A 2.5× wider blade. Replaces the plastic spudger for paste jobs."},
+	"veil-drop": {"name": "Veil drops", "price": 100, "section": "Tools", "description": "One drop clears a scraped face. Replaces IPA for paste, but not fan shafts."},
 	"ipa-wipe": {"name": "IPA cleaning kit", "price": 18, "section": "Tools", "description": "Clean paste residue and the fan shaft. Refills included for now."},
 	"paste-syringe": {"name": "Thermal paste syringe", "price": 25, "section": "Tools", "description": "Apply fresh compound. Refills included for now."},
 	"fan-oiler": {"name": "Bearing oil dropper", "price": 20, "section": "Tools", "description": "Service a dry fan bearing. Refills included for now."},
@@ -72,6 +74,8 @@ const KIT_STEP := 1.5
 const KIT_REACH := 16
 var bench: Node3D
 var jobs: Node
+const BAG_PRICES := {5: 200, 10: 499}
+var bag_slots := 5
 var owned := {"air-blower": true}
 ## Built expansion squares (x, z floor rectangles); the room and placement floor grow with each.
 var expansion_squares: Array[Rect2] = []
@@ -103,6 +107,7 @@ func configure(world: Node3D, repair_jobs: Node) -> void:
 	place_audio.bus = AudioMix.BUILD_PLACE
 	add_child(place_audio)
 	for id in bench.tools.TOOLS: bench.tools.set_locked(id, not owns(id))
+	repack()
 	var station := Node3D.new()
 	station.name = "TestingEquipment"
 	bench.add_child(station)
@@ -253,6 +258,30 @@ func charge(id: String) -> bool:
 	if not unlimited_funds: jobs.balance -= price(id)
 	return true
 
+func bag_tools() -> Array:
+	return owned.keys().filter(func(id): return id in bench.tools.ROLL_NODES)
+
+func bag_full_for(id: String) -> bool:
+	return id in bench.tools.ROLL_NODES and not owns(id) and bag_tools().size() >= bag_slots
+
+func repack() -> void:
+	var tools := bag_tools()
+	# Older saves could own a full kit before there was a capacity limit.
+	while tools.size() > bag_slots and BAG_PRICES.has(bag_slots): bag_slots += 5
+	bench.tools.pack_roll(bag_slots, tools)
+
+func expand_bag() -> bool:
+	if not BAG_PRICES.has(bag_slots): return false
+	var cost: int = BAG_PRICES[bag_slots]
+	if not unlimited_funds and jobs.balance < cost: return false
+	if not unlimited_funds: jobs.balance -= cost
+	bag_slots += 5
+	purchases.push_front({"id": "bag-slots", "name": "Tool bag · %d slots" % bag_slots, "price": cost, "paid": 0 if unlimited_funds else cost})
+	repack()
+	changed.emit()
+	jobs.changed.emit()
+	return true
+
 ## One-time items. Expansions are bought where they are put down, with `build_expansion`.
 func purchase(id: String) -> bool:
 	if not CATALOG.has(id) or owns(id) or (id == "dev-blower" and not GameMode.dev()): return false
@@ -260,6 +289,9 @@ func purchase(id: String) -> bool:
 	if id == RIG and owns(BENCH): return false
 	if id == EXPANSION:
 		notice.emit("Plop expansions down in build view (B).")
+		return false
+	if bag_full_for(id):
+		notice.emit("Tool bag full. Add five pockets in F4 Tools.")
 		return false
 	if not charge(id): return false
 	var item: Dictionary = CATALOG[id]
@@ -287,6 +319,7 @@ func starter_equipment() -> void:
 func unlock(id: String) -> void:
 	owned[id] = true
 	if id in bench.tools.TOOLS: bench.tools.set_locked(id, false)
+	if id in bench.tools.ROLL_NODES: repack()
 	if id == "thermal-camera": bench.tools.thermal_stand.show()
 	if id == "refurbishment": Starter.refurbish(bench)
 	if id == "lighting" and bench.day_cycle != null: bench.day_cycle.update()
@@ -332,6 +365,7 @@ func debug_kit_out() -> bool:
 	var was_muted := muted
 	unlimited_funds = true
 	muted = true
+	while BAG_PRICES.has(bag_slots): expand_bag()
 	for id in CATALOG:
 		if id != EXPANSION: purchase(id)
 	for square in KIT_SQUARES:
@@ -393,6 +427,8 @@ func missing_for(job: Dictionary) -> Array[String]:
 		if not jobs.is_tech(job): required.append_array([BENCH, "thermal-camera"])
 		for fault in job.faults:
 			for id in FAULT_TOOLS.get(fault, []):
+				if fault == "paste" and id == "ipa-wipe" and owns("veil-drop"): continue
+				if id == "spudger" and owns("wide-scraper"): continue
 				if id not in required: required.append(id)
 		# A megacorp card glued shut needs its glue softened and sucked off first.
 		if not job.get("glued", []).is_empty():
@@ -623,7 +659,7 @@ func save_state() -> Dictionary:
 	for id in equipment:
 		if not has_piece(id): continue
 		layout[id] = {"placed": placed.get(id, false), "transform": original_pose if id == placement_id else equipment[id].global_transform}
-	return {"owned": owned.keys(), "unlimited_funds": unlimited_funds, "purchases": purchases.duplicate(true),
+	return {"owned": owned.keys(), "bag_slots": bag_slots, "unlimited_funds": unlimited_funds, "purchases": purchases.duplicate(true),
 		"expansions": expansion_squares.duplicate(), "equipment": layout}
 
 ## Applies saved ownership and floor over a fresh starter shop, without charging. Items and
@@ -632,8 +668,11 @@ func save_state() -> Dictionary:
 ## in `load_layout`, once the card is in place to ride along with the repair desk.
 func load_state(data: Dictionary) -> void:
 	unlimited_funds = data.get("unlimited_funds", unlimited_funds) and GameMode.dev()
+	var slots := int(data.get("bag_slots", 5))
+	if slots in [5, 10, 15]: bag_slots = slots
 	for id in data.get("owned", []):
 		if CATALOG.has(id) and id != EXPANSION and not owns(id) and (id != "dev-blower" or GameMode.dev()): unlock(id)
+	repack()
 	var squares: Array[Rect2] = []
 	for square in data.get("expansions", []):
 		if square is Rect2 and squares.size() < Starter.MAX_EXPANSIONS and Starter.expansion_fits(squares, square): squares.append(square)

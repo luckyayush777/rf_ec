@@ -181,9 +181,9 @@ func configure(owner_bench: Node3D) -> void:
 	puff_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	stage.add_child(puff_view)
 	build_work_tools()
-	for item in [["↻   Flip", "flip"], ["Put away", "return"], ["Screwdriver", "screwdriver"], ["Electric screwdriver", "electric-screwdriver"], ["Screw plate", "screw-plate"],
+	for item in [["↻   Flip", "flip"], ["Q    Put away", "return"], ["Screwdriver", "screwdriver"], ["Electric screwdriver", "electric-screwdriver"], ["Screw plate", "screw-plate"],
 			["Air blower", "air-blower"], ["Dev blower", "dev-blower"],
-			["Spudger", "spudger"], ["IPA wipe", "ipa-wipe"], ["Paste syringe", "paste-syringe"], ["Fan oiler", "fan-oiler"],
+			["Spudger", "spudger"], ["Wide scraper", "wide-scraper"], ["Veil", "veil-drop"], ["IPA wipe", "ipa-wipe"], ["Paste syringe", "paste-syringe"], ["Fan oiler", "fan-oiler"],
 			["Loupe", "loupe"], ["Thermal camera (stand)", "thermal-camera"], ["Heat gun (stand)", "heat-gun"], ["Suction pen", "suction-pen"],
 			["Spray gun (stand)", "spray-gun"], ["Empty hands", ""], ["Esc    Back", "close"]]:
 		var button := Button.new()
@@ -312,6 +312,8 @@ func build_work_tools() -> void:
 ## Rides the equipped paste tool on the face under the pointer, aimed along the stroke.
 func place_work_tool(delta: float) -> void:
 	var tool: String = bench.tools.equipped_tool
+	var wide := tool == "wide-scraper"
+	if wide: tool = "spudger"
 	for id in work_tools: work_tools[id].visible = false
 	if mode != "service" or not work_tools.has(tool) or paste_face() == "": return
 	if not Rect2(Vector2.ZERO, surface.size).has_point(cleaning_pointer): return
@@ -334,10 +336,14 @@ func place_work_tool(delta: float) -> void:
 	node.global_transform = Transform3D(Basis(tool_dir, normal, tool_dir.cross(normal)).scaled(Vector3.ONE * cell),
 		hit.point + normal * cell * (0.15 + 1.8 * (1.0 - tool_press)))
 	if tool == "spudger":
+		var width: float = bench.paste.WIDE_FACTOR if wide else 1.0
+		var blade: MeshInstance3D = blade_tilt.get_child(0)
+		blade.scale.z = width
+		blade.material_override.albedo_color = Color("0aad96") if wide else Color("426485")
 		blade_tilt.rotation.z = -deg_to_rad(lerpf(55.0, 28.0, tool_press))
 		var carried: float = bench.paste.blade_load
 		blade_bead.visible = carried > 0.03
-		blade_bead.scale = Vector3(0.4 + 1.2 * carried, 0.3 + 1.0 * carried, 4.4)
+		blade_bead.scale = Vector3(0.4 + 1.2 * carried, 0.3 + 1.0 * carried, 4.4 * width)
 	else:
 		pad_material.albedo_color = Color(0.95, 0.95, 0.93).lerp(Color(0.42, 0.42, 0.4), bench.paste.pad_soil)
 	node.visible = true
@@ -410,8 +416,9 @@ func frame_view() -> void:
 	zoom = 1.0
 	var bounds: AABB = subject.global_transform * Contract.bounds_in(subject)
 	if mode == "bag":
-		center = subject.to_global(Vector3(0.45, 0.3, 0))
-		distance = 8.3
+		var width: float = subject.capacity * 5 * subject.STRIP_WIDTH
+		center = subject.to_global(Vector3(width * 0.5 - subject.LEFT_EDGE, 0.3, 0))
+		distance = 7.0
 		direction = Vector3(0, 1, 0.22).normalized()
 	else:
 		center = bounds.get_center()
@@ -419,6 +426,8 @@ func frame_view() -> void:
 		direction = (bench.camera_rig.camera.global_position - center).normalized()
 	gesture.visible = mode == "service" and bench.tools.equipped_tool != ""
 	status.text = "Tool roll" if mode == "bag" else "Inspect"
+	if mode == "bag" and bench.shop != null:
+		status.text = "Tool bag   %d / %d" % [bench.shop.bag_tools().size(), bench.shop.bag_slots]
 	if mode == "service":
 		if bench.tools.driver_equipped(): status.text = "Hold to turn"
 		elif bench.tools.blower_equipped(): status.text = "Blow   ↔"
@@ -430,7 +439,7 @@ func frame_view() -> void:
 		center = face_layer.global_position
 		distance = maxf(span * 0.5 / tan(deg_to_rad(camera.fov * 0.5)), 0.2)
 		direction = (face_layer.global_basis.y.normalized() + face_layer.global_basis.z.normalized() * 0.35).normalized()
-		status.text = {"spudger": "Scrape   ↔", "ipa-wipe": "Wipe   ↔",
+		status.text = {"spudger": "Scrape   ↔", "wide-scraper": "Wide scrape   ↔", "veil-drop": "One drop", "ipa-wipe": "Wipe   ↔",
 			"paste-syringe": "Hold to dispense" if face == "die" else "Imprint · Apply paste on the die"}[bench.tools.equipped_tool]
 	var part := bearing_face()
 	if part != "":
@@ -553,7 +562,11 @@ func paste_face() -> String:
 
 func update_camera() -> void:
 	var aspect := maxf(0.25, surface.size.x / maxf(surface.size.y, 1))
-	camera.global_position = center + direction * distance * zoom / minf(1, aspect)
+	var reach := distance / minf(1, aspect)
+	if mode == "bag":
+		var width: float = subject.capacity * 5 * subject.STRIP_WIDTH
+		reach = maxf(distance, (width + 0.6) / (2.0 * aspect * tan(deg_to_rad(camera.fov * 0.5))))
+	camera.global_position = center + direction * reach * zoom
 	camera.look_at(center, Vector3.FORWARD if absf(direction.dot(Vector3.UP)) > 0.98 else Vector3.UP)
 
 func sync_proxies() -> void:
@@ -624,6 +637,9 @@ func view_input(event: InputEvent) -> void:
 					else: status.text = "Click the fan shroud or flip the GPU and click its back plate."
 				elif mode == "service" and bench.tools.equipped_tool in bench.tools.SURFACE_TOOLS:
 					bench.paste.begin()
+					if bench.tools.equipped_tool == "veil-drop":
+						bench.paste.work_at(hit, 0.0)
+						bench.paste.end()
 					bench.bearing.begin()
 					if bench.paste.face_of(hit.get("mesh")) == "" and bench.bearing.surface_of(hit.get("mesh")) == "":
 						status.text = ("Pull the rotor out, then work the shaft or the bearing." if contains_subject(bench.bearing.fan) and "fan-assembly" in bench.service.removed else

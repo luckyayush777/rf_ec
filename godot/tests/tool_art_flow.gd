@@ -30,7 +30,7 @@ func run() -> void:
 	for id in bench.tools.TOOLS:
 		# The glue, paint, electric screwdriver and plate tools came after the restyle, so they have
 		# no pre-restyle envelope to keep.
-		if id in bench.tools.SCREWDRIVERS or id in bench.tools.GLUE_TOOLS or id in bench.tools.PAINT_TOOLS or id in bench.tools.PLATE_TOOLS: continue
+		if id in ["wide-scraper", "veil-drop"] or id in bench.tools.SCREWDRIVERS or id in bench.tools.GLUE_TOOLS or id in bench.tools.PAINT_TOOLS or id in bench.tools.PLATE_TOOLS: continue
 		var tool: Node3D = bench.tools.tool_node(id)
 		var old: Dictionary = baseline[str(tool.name)]
 		var bounds := Contract.bounds_in(tool)

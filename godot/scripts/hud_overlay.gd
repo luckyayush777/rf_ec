@@ -42,12 +42,12 @@ var gain_motion: Tween
 func configure(world: Node3D) -> void:
 	bench = world
 	var bold := Face.UI.bold_font()
-	for label in [money, clock, funds_tag, gain, job_label, %Price, hatch, prompt, %ActionKey, %LeftKey, %RightKey, left_item, left_keys, right_item, right_keys]:
+	for label in [money, clock, funds_tag, gain, job_label, %Price, hatch, prompt, %ActionKey, %LeftKey, %RightKey, left_item, left_keys, right_item, right_keys, %LeftQ, %LeftReturn, %RightQ, %RightReturn]:
 		label.add_theme_font_override("font", bold)
 		label.add_theme_color_override("font_color", Face.CREAM)
 	for panel in [%Instrument, %Action, %Left, %Right]:
 		panel.add_theme_stylebox_override("panel", Face.enamel())
-	for key in [%ActionKey, %LeftKey, %RightKey]: Face.cap(key)
+	for key in [%ActionKey, %LeftKey, %RightKey, %LeftQ, %RightQ]: Face.cap(key)
 	for label in [money, gain, funds_tag]: label.add_theme_color_override("font_color", Face.MINT)
 	var paper := Face.enamel(Color("#ffe4ae"), Color("#df8654"))
 	paper.set_corner_radius_all(3)
@@ -143,6 +143,11 @@ func refresh_hands() -> void:
 	var tool: String = bench.tools.equipped_tool
 	%Left.visible = parcel or bench.inspection.held or held != ""
 	%Right.visible = not parcel
+	%LeftQ.visible = not parcel and tool == ""
+	%LeftReturn.visible = %LeftQ.visible
+	%LeftReturn.text = "Put back" if bench.inspection.held else "Refit"
+	%RightQ.visible = tool != ""
+	%RightReturn.visible = %RightQ.visible
 	if parcel:
 		%LeftIcon.symbol = "tools"
 		left_item.text = "Empty box" if bench.carrying_empty_box() else "Parcel"

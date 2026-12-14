@@ -16,6 +16,8 @@ const TOOL_SCENES := {
 	"screwdriver": "res://scenes/screwdriver.tscn",
 	"electric-screwdriver": "res://scenes/electric_screwdriver.tscn",
 	"screw-plate": "res://scenes/screw_plate.tscn",
+	"wide-scraper": "res://scenes/wide_scraper.tscn",
+	"veil-drop": "res://scenes/veil_drop.tscn",
 	"spudger": "res://scenes/spudger.tscn",
 	"ipa-wipe": "res://scenes/ipa_wipe.tscn",
 	"paste-syringe": "res://scenes/paste_syringe.tscn",

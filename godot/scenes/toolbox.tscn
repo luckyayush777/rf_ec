@@ -13,6 +13,10 @@
 [ext_resource type="PackedScene" path="res://scenes/electric_screwdriver.tscn" id="ElectricScrewdriverScene"]
 [ext_resource type="PackedScene" path="res://scenes/screw_plate.tscn" id="ScrewPlateScene"]
 
+[ext_resource type="PackedScene" path="res://scenes/wide_scraper.tscn" id="WideScraperScene"]
+
+[ext_resource type="PackedScene" path="res://scenes/veil_drop.tscn" id="VeilDropScene"]
+
 [node name="Toolbox" type="Node3D"]
 script = ExtResource("ToolRoll")
 
@@ -41,3 +45,7 @@ position = Vector3(0, 0.57, 0.05)
 [node name="ElectricScrewdriver" parent="." instance=ExtResource("ElectricScrewdriverScene")]
 
 [node name="ScrewPlate" parent="." instance=ExtResource("ScrewPlateScene")]
+
+[node name="WideScraper" parent="." instance=ExtResource("WideScraperScene")]
+
+[node name="VeilDrop" parent="." instance=ExtResource("VeilDropScene")]

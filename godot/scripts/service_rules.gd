@@ -129,7 +129,8 @@ func check_surface(kind: String, id: String, removed: Array = [], tool: String =
 		return deny("Invalid contact-surface action: " + kind)
 	var surface: Dictionary = surfaces[id]
 	var label := String(surface.get("label", id))
-	if tool != SURFACE_TOOLS[kind]:
+	var alternate := id in ["die", "heatsink"] and ((kind == "scrape" and tool == "wide-scraper") or (kind == "wipe" and tool == "veil-drop"))
+	if tool != SURFACE_TOOLS[kind] and not alternate:
 		return deny("Use the %s to %s." % [SURFACE_TOOLS[kind].replace("-", " "), kind])
 	if kind == "apply" and not surface.get("applyPaste", false):
 		return deny("Apply fresh paste to the GPU die, not the %s." % label)

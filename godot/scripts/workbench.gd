@@ -143,7 +143,7 @@ func _ready() -> void:
 	inspection.configure(gpu, camera_rig.camera, Contract.bounds_in(gpu))
 	inspection.can_interact = func(): return gpu.visible and not service.busy and service.held_part == "" and not tools.busy and not testing_station.installed and not testing_station.moving and (inspection.held or near_node(gpu))
 	tools.configure($RepairDesk/Toolbox, camera_rig.camera, self,
-		func(id: String): return not service.busy and not inspection.moving and (tool_menu_open or tools.equipped_tool != "" or near_node(tools.tool_node(id) if id != "toolbox" else $RepairDesk/Toolbox)))
+		func(id: String): return not service.busy and not inspection.moving and (tool_menu_open or tools.equipped_tool != "" or within_tool_reach(id)))
 	service.configure(asset_contract, service_rules, self, camera_rig.camera,
 		func(): return not tools.busy and not inspection.moving and not testing_station.installed and not testing_station.moving and (inspection.held or service.held_part != "" or near_node(gpu)),
 		func(): return tools.equipped_tool)
@@ -419,6 +419,11 @@ func load_game(path: String) -> void:
 func saves_enabled() -> bool:
 	return progression_enabled and get_tree().current_scene == self
 
+func within_tool_reach(id: String) -> bool:
+	if id == "toolbox" or tools.tool_location(id) == "toolbox":
+		return near_node(tools.toolbox)
+	return near_node(tools.tool_node(id))
+
 func near_node(node: Node3D) -> bool:
 	return camera_rig.legacy_test_mode or camera_rig.camera.global_position.distance_to(node.global_position) <= camera_rig.REACH
 
@@ -657,7 +662,7 @@ func activate(screen_position: Vector2, pickup_with_tool: bool = false) -> void:
 		"sealed_box": hud.set_status("The thermal camera is still sealed in its box. It stays packed for now.")
 		"monitor_power": test_monitor.toggle_power()
 		"test_board": toggle_test_gpu()
-		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen", "spray-gun", "electric-screwdriver", "screw-plate": tools.grab(hit.action)
+		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "wide-scraper", "veil-drop", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen", "spray-gun", "electric-screwdriver", "screw-plate": tools.grab(hit.action)
 		# The spray gun on its stand is loaded by clicking it: the cup for colour, the knob for finish.
 		"paint_colour": paint.cycle_colour()
 		"paint_finish": paint.toggle_finish()

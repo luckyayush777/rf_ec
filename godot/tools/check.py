@@ -16,7 +16,7 @@ SUITES = {
     'menu': ['audio_mix_flow', 'repair_speed_flow', 'repair_status_flow'],
     'tools': ['tool_art_flow', 'scale_toolbox_flow', 'tool_hotkey_flow', 'power_tools_flow'],
     'focus': ['closeup_flow', 'part_focus_flow', 'tool_inspection_flow'],
-    'paste': ['repaste_flow', 'repair_speed_flow'],
+    'paste': ['repaste_flow', 'paste_upgrades_flow', 'repair_speed_flow'],
     'dust': ['air_blower_flow', 'smoke'],
     'bearing': ['fan_bearing_flow'],
     'placement': ['placement_flow', 'staged_disassembly_flow'],

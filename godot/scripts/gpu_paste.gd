@@ -74,7 +74,12 @@ const STROKE_FOLLOW := 0.3
 ## Until the pointer travels this many cells from where LMB went down, the stroke is still
 ## being aimed: circling the mouse turns the blade freely. Past it, the heading locks.
 const AIM_RADIUS := 3.0
-const WORK := {"spudger": "scrape", "ipa-wipe": "wipe", "paste-syringe": "apply"}
+const WIDE_FACTOR := 2.5
+const DROP_TIME := 0.23
+const CLEAR_TIME := 1.9
+## Per-face reactions continue after release and while swapping tools.
+var reactions := {}
+const WORK := {"wide-scraper": "scrape", "veil-drop": "wipe", "spudger": "scrape", "ipa-wipe": "wipe", "paste-syringe": "apply"}
 const SURFACES := [
 	{"id": "die", "exposedBy": "cooler-assembly", "applyPaste": true, "label": "GPU die"},
 	{"id": "heatsink", "exposedBy": "cooler-assembly", "label": "heatsink base"}]
@@ -218,6 +223,7 @@ func is_fresh() -> bool:
 ## middle stayed pasty. Fissures run through it, and lifting the heatsink tore the stack
 ## between the two faces, leaving complementary peaks. Some squeezed out onto the package.
 func reset_dried() -> void:
+	cancel_reactions()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 710
 	var lumps := FastNoiseLite.new()
@@ -360,10 +366,16 @@ func work_at(hit: Dictionary, delta: float) -> bool:
 	if not check.allowed:
 		deny(check.reason)
 		return false
+	if reactions.has(id):
+		deny("Veil is still clearing this face.")
+		return false
 	var layer: MeshInstance3D = faces[id].mesh
 	var local := layer.to_local(hit.point)
 	var size: Vector2 = layer.mesh.size
 	var cell := Vector2((local.x / size.x + 0.5) * N, (local.z / size.y + 0.5) * N)
+	if bench.tools.equipped_tool == "veil-drop":
+		end()
+		return start_reaction(id, cell / N)
 	if last_face == "": press_cell = cell
 	var stroke := cell - last_cell if last_face == id else Vector2.ZERO
 	last_cell = cell
@@ -435,11 +447,15 @@ func report_contact(layer: MeshInstance3D, point: Vector3, stroke: Vector2, delt
 func cell_size(layer: MeshInstance3D) -> float:
 	return (layer.mesh as PlaneMesh).size.x * layer.global_basis.get_scale().x / N
 
-func brush(cell: Vector2, radius: float) -> Array:
+func brush(cell: Vector2, radius: float, width := 1.0, heading := Vector2.ZERO) -> Array:
 	var result: Array = []
-	for j in range(maxi(0, floori(cell.y - radius)), mini(N - 1, ceili(cell.y + radius)) + 1):
-		for i in range(maxi(0, floori(cell.x - radius)), mini(N - 1, ceili(cell.x + radius)) + 1):
-			var falloff := 1.0 - Vector2(i + 0.5, j + 0.5).distance_to(cell) / radius
+	var across := heading.orthogonal() if heading != Vector2.ZERO else Vector2.DOWN
+	var extent := radius * width
+	for j in range(maxi(0, floori(cell.y - extent)), mini(N - 1, ceili(cell.y + extent)) + 1):
+		for i in range(maxi(0, floori(cell.x - extent)), mini(N - 1, ceili(cell.x + extent)) + 1):
+			var offset := Vector2(i + 0.5, j + 0.5) - cell
+			if width != 1.0: offset -= across * offset.dot(across) * (1.0 - 1.0 / width)
+			var falloff := 1.0 - offset.length() / radius
 			if falloff > 0.0: result.append([j * N + i, minf(1.0, falloff * 1.6)])
 	return result
 
@@ -473,7 +489,8 @@ func scrape(id: String, cell: Vector2, delta: float, stroke := Vector2.ZERO) -> 
 	var ahead := stroke.normalized() if stroke.length() > 0.05 else Vector2.ZERO
 	var removed := 0.0
 	var taken := {"glaze": 0.0, "crust": 0.0, "gum": 0.0, "paste": 0.0}
-	for entry in brush(cell, 2.4):
+	var width := WIDE_FACTOR if bench.tools.equipped_tool == "wide-scraper" else 1.0
+	for entry in brush(cell, 2.4, width, ahead):
 		var k: int = entry[0]
 		var reach: float = entry[1] * delta
 		var before: float = glaze[k] + crust[k] + gum[k] + paste[k]
@@ -539,6 +556,52 @@ func wipe(id: String, cell: Vector2, delta: float) -> bool:
 	if blocked * 2 > cells.size():
 		deny("The wipe only smears the crusty old paste. Scrape it off with the spudger first.")
 	return removed > 0.0
+
+## A single Veil drop spreads across an already scraped contact face.
+## Keep the original layer data until the wave finishes, so a saved or
+## interrupted reaction can resume at exactly the same edge.
+func start_reaction(id: String, uv: Vector2) -> bool:
+	var face: Dictionary = faces[id]
+	var hard := 0.0
+	var soft := 0.0
+	for k in N * N:
+		hard += face.glaze[k] + face.crust[k]
+		soft += face.gum[k] + face.film[k] + face.paste[k]
+	if hard > face.initial * CLEAN_THRESHOLD:
+		deny("Scrape the hard paste first.")
+		return false
+	if soft <= 0.0:
+		deny("Already clean.")
+		return false
+	reactions[id] = {"uv": uv, "elapsed": 0.0}
+	update_reaction(id)
+	return true
+
+func _process(delta: float) -> void:
+	if reactions.is_empty(): return
+	for id in reactions.keys():
+		reactions[id].elapsed += delta
+		if reactions[id].elapsed >= DROP_TIME + CLEAR_TIME: finish_reaction(id)
+		else: update_reaction(id)
+
+func update_reaction(id: String) -> void:
+	var material: ShaderMaterial = faces[id].mesh.material_override
+	material.set_shader_parameter("veil_origin", reactions[id].uv)
+	material.set_shader_parameter("veil_progress", (reactions[id].elapsed - DROP_TIME) / CLEAR_TIME)
+
+func finish_reaction(id: String) -> void:
+	reactions.erase(id)
+	var face: Dictionary = faces[id]
+	face.mesh.material_override.set_shader_parameter("veil_progress", -1.0)
+	for name in ["gum", "film", "paste"]: face[name].fill(0.0)
+	dried = false
+	refresh(id)
+	finish_if_clean(id)
+	changed.emit()
+
+func cancel_reactions() -> void:
+	for id in reactions: faces[id].mesh.material_override.set_shader_parameter("veil_progress", -1.0)
+	reactions.clear()
 
 ## Holding the plunger grows a bead that widens as it piles up.
 func squeeze(id: String, cell: Vector2, delta: float) -> bool:
@@ -617,6 +680,7 @@ func spread() -> void:
 
 func seat() -> void:
 	if seated: return
+	for id in reactions.keys(): finish_reaction(id)
 	seated = true
 	var had_paste := paste_volume() > 0.05 * IDEAL_VOLUME
 	spread()
@@ -679,6 +743,7 @@ func debug_repaste() -> bool:
 
 ## A healthy card: a full, even bond line under the seated heatsink.
 func set_fresh() -> void:
+	cancel_reactions()
 	for id in faces:
 		var face: Dictionary = faces[id]
 		var zero := PackedFloat32Array()
@@ -701,7 +766,7 @@ func set_fresh() -> void:
 ## Both faces cell by cell (each layer as base64 float32), plus the contact result, for a saved
 ## game. Paste is cheap to keep exactly, unlike the dust masks.
 func save_state() -> Dictionary:
-	var saved := {"cells": N, "dried": dried, "quality": quality, "report": report.duplicate(), "faces": {}}
+	var saved := {"reactions": reactions.duplicate(true), "cells": N, "dried": dried, "quality": quality, "report": report.duplicate(), "faces": {}}
 	for id in faces:
 		var layers := {}
 		for layer in ["glaze", "crust", "gum", "film", "paste"]: layers[layer] = Marshalls.raw_to_base64(faces[id][layer].to_byte_array())
@@ -711,6 +776,7 @@ func save_state() -> Dictionary:
 ## Restores saved faces; a save from a different grid size falls back to old dried compound or a
 ## fresh bond line by its `dried` flag. Seated follows the heatsink, restored first.
 func load_state(data: Dictionary) -> void:
+	cancel_reactions()
 	var restored := {}
 	var whole: bool = data.get("cells", 0) == N
 	for id in faces:
@@ -733,6 +799,11 @@ func load_state(data: Dictionary) -> void:
 	seated = "cooler-assembly" not in bench.service.removed
 	report = data.get("report", {})
 	quality = data.get("quality", evaluate())
+	if not seated:
+		for id in data.get("reactions", {}):
+			if faces.has(id):
+				reactions[id] = data.reactions[id].duplicate()
+				update_reaction(id)
 	changed.emit()
 
 func _exit_tree() -> void:

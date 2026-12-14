@@ -90,6 +90,7 @@ func run() -> void:
 	overlay.refresh()
 	expect(overlay.left_item.text == "GPU" and overlay.left_keys.text == "Inspect" and overlay.get_node("%LeftKey").text == "R",
 		"Holding the card showed %s / %s" % [overlay.left_item.text, overlay.left_keys.text])
+	expect(overlay.get_node("%LeftQ").is_visible_in_tree() and not overlay.get_node("%RightQ").visible, "Q should return the held GPU")
 	expect(not overlay.right_item.visible and overlay.right_keys.text == "Tools", "The empty tool hand showed %s" % overlay.right_item.text)
 	bench.inspection.put_down()
 	await create_timer(0.6).timeout
@@ -105,7 +106,8 @@ func run() -> void:
 	expect(overlay.right_item.text == "Air Blower" and overlay.right_keys.text == "Swap",
 		"The blower hand showed %s / %s" % [overlay.right_item.text, overlay.right_keys.text])
 	expect(overlay.left_item.text == "GPU" and overlay.left_item.global_position.x < overlay.size.x * 0.25 and
-		overlay.right_item.global_position.x > overlay.size.x * 0.75, "The hand controls did not stay in opposite corners")
+		overlay.get_node("%RightReturn").global_position.x > overlay.size.x * 0.85, "The hand controls did not stay in opposite corners")
+	expect(overlay.get_node("%RightQ").is_visible_in_tree() and not overlay.get_node("%LeftQ").visible, "Q should return the tool first")
 	await capture("hud-hands")
 	bench.inspection.put_down()
 	await create_timer(0.6).timeout

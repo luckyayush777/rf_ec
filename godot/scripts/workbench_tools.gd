@@ -4,7 +4,7 @@ const GameMode = preload("res://scripts/game_mode.gd")
 signal changed
 signal notice(text: String)
 
-const PASTE_TOOLS := ["spudger", "ipa-wipe", "paste-syringe"]
+const PASTE_TOOLS := ["spudger", "wide-scraper", "veil-drop", "ipa-wipe", "paste-syringe"]
 ## Hand tools that work a surface in focus: the paste kit and the fan oiler.
 const SURFACE_TOOLS := PASTE_TOOLS + ["fan-oiler"]
 ## Hand tools that only look: the jeweller's loupe magnifies the focus view.
@@ -18,7 +18,7 @@ const PAINT_TOOLS := ["spray-gun"]
 const SCREWDRIVERS := ["screwdriver", "electric-screwdriver"]
 ## The magnetic screw plate: takes four fan or rear screws out in focus.
 const PLATE_TOOLS := ["screw-plate"]
-const TOOLS := ["screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe",
+const TOOLS := ["screwdriver", "air-blower", "dev-blower", "thermal-camera", "wide-scraper", "veil-drop", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe",
 	"heat-gun", "suction-pen", "spray-gun", "electric-screwdriver", "screw-plate"]
 ## Tools that live on their own bench stand instead of a roll pocket. The heat gun's and spray
 ## gun's cradles are built here under the repair desk (so they move with it) at desk-local spots.
@@ -35,13 +35,15 @@ const STAND_TOOL_SCALE := 0.45
 ## The shop air blower is the regular cleaning tool; the debug-only Dev blower clears a wide spot.
 const BLOWERS := ["air-blower", "dev-blower"]
 ## Roll-pocket tools and their node names in scenes/toolbox.tscn.
-const ROLL_NODES := {"screwdriver": "Screwdriver", "air-blower": "AirBlower", "dev-blower": "DevBlower", "spudger": "Spudger", "ipa-wipe": "IpaWipe", "paste-syringe": "PasteSyringe", "fan-oiler": "FanOiler", "loupe": "Loupe", "suction-pen": "SuctionPen",
+const ROLL_NODES := {"screwdriver": "Screwdriver", "air-blower": "AirBlower", "dev-blower": "DevBlower", "wide-scraper": "WideScraper", "veil-drop": "VeilDrop", "spudger": "Spudger", "ipa-wipe": "IpaWipe", "paste-syringe": "PasteSyringe", "fan-oiler": "FanOiler", "loupe": "Loupe", "suction-pen": "SuctionPen",
 	"electric-screwdriver": "ElectricScrewdriver", "screw-plate": "ScrewPlate"}
 const EQUIP_NOTICES := {
 	"screwdriver": "Screwdriver equipped. Click the GPU for a close-up, then hold a screw to turn it.",
 	"air-blower": "Air blower equipped. Click a part for a close-up, then hold and sweep the jet over the dust. Air carries into the fins and spins the fan.",
 	"dev-blower": "Hold and sweep over dusty surfaces to clean them.",
 	"thermal-camera": "Thermal camera equipped. Hold RMB to inspect surface heat.",
+	"wide-scraper": "Wide scraper · Drag across dried paste.",
+	"veil-drop": "Veil · One drop per scraped face.",
 	"spudger": "Plastic spudger equipped. Click the bare die or heatsink base, then hold and drag to scrape off old paste.",
 	"ipa-wipe": "IPA wipe equipped. Hold and rub the scraped surfaces to lift the remaining film.",
 	"paste-syringe": "Paste syringe equipped. Click the bare die, then hold to squeeze; drag to lay a line.",
@@ -53,7 +55,7 @@ const EQUIP_NOTICES := {
 	"electric-screwdriver": "Electric screwdriver equipped. Click the GPU for a close-up, then hold a screw: it spins them out three times faster.",
 	"screw-plate": "Magnetic screw plate equipped. Click the GPU. Click the fan shroud, or place the plate on the back and drag either end outward."}
 const NAMES := {"screwdriver": "screwdriver", "air-blower": "air blower", "dev-blower": "Dev blower", "thermal-camera": "thermal camera",
-	"spudger": "spudger", "ipa-wipe": "IPA wipe", "paste-syringe": "paste syringe", "fan-oiler": "fan oiler", "loupe": "loupe",
+	"wide-scraper": "wide scraper", "veil-drop": "Veil", "spudger": "spudger", "ipa-wipe": "IPA wipe", "paste-syringe": "paste syringe", "fan-oiler": "fan oiler", "loupe": "loupe",
 	"heat-gun": "heat gun", "suction-pen": "suction pen", "spray-gun": "spray gun",
 	"electric-screwdriver": "electric screwdriver", "screw-plate": "screw plate"}
 const RETURN_NOTICES := {
@@ -63,7 +65,7 @@ const RETURN_NOTICES := {
 	"thermal-camera": "Thermal camera returned."}
 
 var locations := {"screwdriver": "toolbox", "air-blower": "toolbox", "dev-blower": "toolbox", "thermal-camera": "stand",
-	"spudger": "toolbox", "ipa-wipe": "toolbox", "paste-syringe": "toolbox", "fan-oiler": "toolbox", "loupe": "toolbox",
+	"wide-scraper": "toolbox", "veil-drop": "toolbox", "spudger": "toolbox", "ipa-wipe": "toolbox", "paste-syringe": "toolbox", "fan-oiler": "toolbox", "loupe": "toolbox",
 	"heat-gun": "stand", "suction-pen": "toolbox", "spray-gun": "stand", "electric-screwdriver": "toolbox", "screw-plate": "toolbox"}
 ## Stand-mounted tools' stand nodes, by tool id.
 var stands: Dictionary = {}
@@ -187,6 +189,21 @@ func tool_location(id: String) -> String:
 
 func set_tool_location(id: String, value: String) -> void:
 	locations[id] = value
+
+## Keep one reserved pocket per purchase, even while that tool is away.
+func pack_roll(slots: int, ids: Array) -> void:
+	toolbox.capacity = slots
+	for index in ids.size():
+		var id: String = ids[index]
+		var tool := tool_node(id)
+		var pose := tool_home(id)
+		pose.origin.x = toolbox.pocket_x(index)
+		homes[id] = pose
+		if id == "screwdriver": home = pose
+		if id == "dev-blower": dev_home = pose
+		tool.set_meta("roll_home", pose)
+		tool.set_meta("pocket", index)
+	toolbox.set_opening(toolbox.opening)
 
 func set_locked(id: String, value: bool) -> void:
 	if value == (id in locked) or tool_location(id) == "held": return

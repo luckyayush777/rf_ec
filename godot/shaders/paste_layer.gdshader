@@ -51,6 +51,9 @@ void vertex() {
 	slope = 1.0 - NORMAL.y;
 }
 
+uniform vec2 veil_origin;
+uniform float veil_progress = -1.0;
+
 void fragment() {
 	vec4 layers = texture(paste_map, UV);
 	float crust = layers.r;
@@ -86,5 +89,18 @@ void fragment() {
 	// A thin smear lets the die show through; a thick stack is opaque.
 	float dried_alpha = max(max(crust_alpha, glaze_alpha), gum_alpha) * mix(0.45, 1.0, smoothstep(0.0, 0.14, dried));
 	ALPHA = max(max(dried_alpha, film_alpha), paste);
+	if (veil_progress >= 0.0) {
+		// A branching turquoise front breaks up into flecks over the bare metal.
+		vec2 offset = UV - veil_origin;
+		float reach = length(max(veil_origin, vec2(1.0) - veil_origin));
+		float grain = value_noise(UV * 49.0);
+		float ripple = value_noise(UV * 11.0) * 0.105 + grain * 0.052;
+		float edge = length(offset) + ripple - 0.075 - veil_progress * (reach + 0.18);
+		float glow = 1.0 - smoothstep(0.006, 0.052, abs(edge));
+		float flecks = smoothstep(0.69, 0.93, grain) * (1.0 - smoothstep(0.0, 0.12, abs(edge + 0.06)));
+		float light = max(glow, flecks);
+		EMISSION = mix(vec3(0.06, 0.47, 0.98), vec3(0.36, 1.0, 0.75), glow) * light * 1.55;
+		ALPHA *= max(smoothstep(-0.02, 0.04, edge), light);
+	}
 	if (ALPHA < 0.01) discard;
 }

@@ -652,7 +652,17 @@ func build_shop() -> void:
 		navigation.add_child(button)
 	var note := text("  EQUIPMENT AND EXPANSIONS: BUILD VIEW (B)", 13, DIM)
 	note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if shop_section == "Tools":
+		note.text = "   BAG %d/%d" % [store.bag_tools().size(), store.bag_slots]
+		note.add_theme_color_override("font_color", BRIGHT)
 	navigation.add_child(note)
+	if shop_section == "Tools" and store.BAG_PRICES.has(store.bag_slots):
+		var cost: int = store.BAG_PRICES[store.bag_slots]
+		var expand := term_button("+5 SLOTS  $%d" % cost, 15)
+		expand.name = "ExpandBag"
+		expand.disabled = not store.unlimited_funds and jobs.balance < cost
+		expand.pressed.connect(store.expand_bag)
+		navigation.add_child(expand)
 	var grid := GridContainer.new()
 	grid.name = "Catalog"
 	grid.columns = 3
@@ -715,7 +725,9 @@ func product_card(store: Node, id: String) -> PanelContainer:
 	elif not owned:
 		button = term_button("UPGRADE" if id == store.BENCH and store.owns(store.RIG) else "BUY", 15)
 		button.name = "Buy_" + id
-		button.disabled = not store.can_afford(id)
+		var full: bool = store.bag_full_for(id)
+		if full: button.text = "BAG FULL"
+		button.disabled = full or not store.can_afford(id)
 		button.pressed.connect(func(): store.purchase(id))
 	elif store.equipment.has(piece):
 		button = term_button("MOVE" if store.is_available(id) else "PLACE", 15)

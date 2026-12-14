@@ -59,6 +59,9 @@ func run() -> void:
 	down.position = view.surface.size * 0.5
 	view.view_input(down)
 	expect(bench.cleaning.blowing, "Focus press did not start blower")
+	view.show_precision_tool(0.12)
+	expect(view.precision_view.models["dev-blower"].is_visible_in_tree() and view.precision_view.jet.visible, "Missing focused blower jet")
+	await capture("blower-jet")
 	# Sweep only the visible rear image; real mesh normals/masks and nozzle checks apply.
 	for y in range(40, int(view.surface.size.y) - 40, 20):
 		for x in range(40, int(view.surface.size.x) - 40, 20):
