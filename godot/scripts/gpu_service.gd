@@ -57,6 +57,7 @@ const DRIVERS := ["screwdriver", "electric-screwdriver"]
 const ELECTRIC := "electric-screwdriver"
 const ELECTRIC_SPEED := 3.0
 ## Which face is being serviced during powered removal.
+var plate_refitting := false
 var plate_rear := false
 
 func plate_screws() -> Array:
@@ -429,14 +430,15 @@ func pose_screw(id: String, progress: float, reinstall := false) -> void:
 func plate_block(rear := false) -> String:
 	if busy or not can_use.call(): return "Finish what you are doing first."
 	var screws := cooler_screws if rear else fan_screws
-	if rear and cable_connected: return "Unplug the fan cable by hand before removing the back plate screws."
+	if rear and cable_connected and not cooler_screws.all(func(id): return id in removed): return "Unplug the fan cable by hand before removing the back plate screws."
 	if screws.size() != 4: return "This screw pattern does not fit the plate."
+	var refitting: bool = screws[0] in removed
 	for id in screws:
-		if id in removed: return "Some screws are already out. Use a screwdriver for the rest."
+		if (id in removed) != refitting: return "Mixed screw set. Use a screwdriver for the rest."
 		if turns.has(id): return "Finish turning the loose screw with a screwdriver first."
-		var check := decision("remove", id)
+		var check := decision("refit" if refitting else "remove", id)
 		if not check.allowed: return check.reason
-		var sealed: String = screw_block.call(id)
+		var sealed: String = "" if refitting else screw_block.call(id)
 		if sealed != "": return sealed
 	return ""
 
@@ -447,16 +449,22 @@ func stick_plate(rear := false) -> bool:
 		notice.emit(reason)
 		return false
 	plate_rear = rear
+	plate_refitting = plate_screws()[0] in removed
+	if plate_refitting:
+		for id in plate_screws():
+			var part: Node3D = contract.objects[id]
+			part.reparent(contract.homes[id].parent, true)
+			pose_screw(id, 0.0, true)
 	if rear and not muted: plate_click.play()
 	plate_progress = 0.0
 	changed.emit()
-	notice.emit("Removing all four screws together.")
+	notice.emit("Tightening all four screws together." if plate_refitting else "Removing all four screws together.")
 	return true
 
 func advance_plate(delta: float) -> void:
 	if plate_progress < 0.0: return
 	plate_progress = minf(1.0, plate_progress + maxf(0.0, delta) / PLATE_TIME)
-	for id in plate_screws(): pose_screw(id, plate_turn())
+	for id in plate_screws(): pose_screw(id, plate_turn(), plate_refitting)
 	changed.emit()
 	if plate_progress >= 1.0: complete_plate()
 
@@ -480,6 +488,14 @@ func plate_seat(rear := plate_rear) -> Transform3D:
 func complete_plate() -> void:
 	plate_progress = -1.0
 	motor_audio.stop()
+	if plate_refitting:
+		for id in plate_screws():
+			contract.objects[id].transform = contract.homes[id].transform
+			removed.erase(id)
+		plate_refitting = false
+		changed.emit()
+		notice.emit("All four screws tightened.")
+		return
 	var flights: Array = []
 	for id in plate_screws():
 		removed.append(id)

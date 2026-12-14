@@ -29,7 +29,7 @@ Keep this attribution with distributed builds. GPU and testing-desk assets are c
 
 - Source: https://kenney.nl/assets/ui-audio (via https://github.com/Calinou/kenney-ui-audio)
 
-`assets/sounds/gpu_sounds/spudger_scraping.mp3` and `assets/sounds/gpu_sounds/ipa_wipe.mp3` (a window being wiped) were supplied for the paste tools. `assets/sounds/spudger_scrape.wav` and `assets/sounds/ipa_wipe.wav` are the in-game loops made from them: high-passed (150 Hz and 100 Hz) to remove rumble, the scrape gently compressed into a steady texture, the wipe's long silences shortened, each end crossfaded into its start, and the wipe set 6 dB below the scrape. They loop while the spudger or IPA wipe is on a paste face; the IPA wipe loop also plays while wiping the fan shaft.
+`assets/sounds/gpu_sounds/spudger_scraping.mp3` and `assets/sounds/gpu_sounds/ipa_wipe.mp3` (a window being wiped) were supplied for the paste tools. `assets/sounds/spudger_scrape.wav` and `assets/sounds/ipa_wipe.wav` are the in-game loops made from them: high-passed (150 Hz and 100 Hz) to remove rumble, the scrape compressed, band-limited to 650 Hz-11.5 kHz and spectrally filtered to suppress sustained tones and background noise, the wipe's long silences shortened, each end crossfaded into its start, and the wipe set 6 dB below the scrape. They loop while the spudger or IPA wipe is on a paste face; the IPA wipe loop also plays while wiping the fan shaft.
 
 The four sounds below were cut from Freesound previews, mixed to mono 44.1 kHz, high-passed to remove rumble and peak-normalised. Keep the CC-BY attributions with distributed builds.
 

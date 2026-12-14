@@ -32,9 +32,9 @@ const DRIED_CONTACT := 0.16
 const CLEAN_THRESHOLD := 0.05
 ## Thickness drawn at full bead height.
 const DISPLAY_THICKNESS := 3.0
-const SQUEEZE_RATE := 110.0
-## Grams of compound in IDEAL_VOLUME: a pea-sized dot for a small die.
-const IDEAL_GRAMS := 0.3
+const SQUEEZE_RATE := 550.0
+## Grams of compound in IDEAL_VOLUME: a small dot for a small die.
+const IDEAL_GRAMS := 0.06
 ## Spudger removal per second at full brush strength. Glaze resists until the blade gets
 ## under an exposed edge, then chips away CHIP_BOOST times faster.
 const GLAZE_RATE := 1.4
@@ -544,21 +544,25 @@ func wipe(id: String, cell: Vector2, delta: float) -> bool:
 func squeeze(id: String, cell: Vector2, delta: float) -> bool:
 	var face: Dictionary = faces[id]
 	var paste: PackedFloat32Array = face.paste
-	var center := clampi(floori(cell.y), 0, N - 1) * N + clampi(floori(cell.x), 0, N - 1)
-	var sigma := 0.7 + 0.22 * sqrt(paste[center])
-	var cells := brush(cell, sigma * 3.0)
-	var weights: Array[float] = []
+	# Deposit at the nozzle. Above a yield slope the bead slumps into lower
+	# neighbours. Simultaneous transfers keep the front symmetric and conserve volume.
+	var cells := brush(cell, 1.3)
 	var sum := 0.0
-	for entry in cells:
-		var k: int = entry[0]
-		var distance := Vector2(k % N + 0.5, k / N + 0.5).distance_to(cell)
-		var weight := exp(-distance * distance / (2.0 * sigma * sigma))
-		weights.append(weight)
-		sum += weight
+	for entry in cells: sum += entry[1]
 	if sum <= 0.0: return false
 	var amount := SQUEEZE_RATE * delta
-	for index in range(cells.size()):
-		paste[cells[index][0]] += amount * weights[index] / sum
+	for entry in cells: paste[entry[0]] += amount * entry[1] / sum
+	for step in range(maxi(1, ceili(delta * 120.0))):
+		var next := paste.duplicate()
+		for k in range(N * N):
+			if paste[k] <= BOND or neighbors[k].is_empty(): continue
+			for pair in neighbors[k]:
+				var j: int = pair[0]
+				var slope := BOND if pair[1] > 0.1 else BOND * sqrt(2.0)
+				var flux: float = maxf(0.0, paste[k] - paste[j] - slope) * pair[1] * 0.5
+				next[k] -= flux
+				next[j] += flux
+		paste = next
 	face.paste = paste
 	consumed.emit("thermal-paste", amount / IDEAL_VOLUME * IDEAL_GRAMS)
 	return true

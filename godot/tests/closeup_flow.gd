@@ -37,6 +37,13 @@ func run() -> void:
 	await process_frame
 	var screen: Vector2 = view.camera.unproject_position(screw.global_position)
 	expect(view.pick.hit_at(screen).get("target") == screw, "Enlarged screw is not pickable")
+	if DisplayServer.get_name() != "headless":
+		view.cleaning_pointer = screen
+		view.show_precision_tool(0.1)
+		expect(view.cursor_hidden and view.precision_view.visible, "Hover did not show the driver")
+		view.cleaning_pointer = view.return_area.get_global_rect().get_center() - view.surface.global_position
+		view.show_precision_tool(0.1)
+		expect(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and not view.precision_view.visible, "Put away did not get the arrow back")
 	await capture("service-closeup-front")
 	var down := InputEventMouseButton.new()
 	down.button_index = MOUSE_BUTTON_LEFT
@@ -48,6 +55,18 @@ func run() -> void:
 	else: root.push_input(down)
 	await process_frame
 	expect(bench.service.active_screw == "fan-screw-1", "Real GUI press did not start screw hold")
+	var tool: Node3D = view.precision_view
+	bench.service.advance_turn(0.12)
+	view.show_precision_tool(0.15)
+	var grip: Node3D = tool.models["screwdriver"]
+	var start_basis := grip.global_basis
+	bench.service.advance_turn(0.12)
+	view.show_precision_tool(0.12)
+	expect(tool.visible and grip.visible and not grip.global_basis.is_equal_approx(start_basis), "Hand driver did not turn")
+	expect(tool.tip.distance_to(screw.global_position) < 0.001, "Driver lost the rising screw")
+	if DisplayServer.get_name() != "headless":
+		expect(Input.mouse_mode == Input.MOUSE_MODE_HIDDEN, "The arrow stayed visible while turning")
+	await capture("service-driver-turn")
 	bench.service.end_screw()
 	bench.service.begin_screw("fan-screw-1")
 	bench.service.advance_turn(1.5)
@@ -77,6 +96,7 @@ func run() -> void:
 	await process_frame
 	await capture("service-closeup-rear")
 	view.request_close()
+	expect(not tool.visible and not view.cursor_hidden, "Closing left the tool cursor active")
 	expect(view.mode == "" and bench.camera_rig.captured, "Close did not resume captured play")
 	expect(bench.gpu.global_transform.is_equal_approx(original), "Service changed physical scale/pose")
 	# Reopening a hole from play seats it immediately, without starting a hidden hold.

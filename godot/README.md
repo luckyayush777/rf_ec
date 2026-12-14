@@ -29,7 +29,7 @@ Developed and checked with **Godot 4.7.2**, using **GDScript and the Compatibili
 - Part-owned dust masks on the PCB front/back, fan, heatsink, and screw heads. Each mask stores thickness: a dust job coats two of the card's three parts (board, fan, cooler), chosen when the job is posted and kept in saves; a grey film covers about 85% of each coated mesh (half that on the heatsink) in clumpy, randomized cloud, and builds into lighter, opaque felt where air and gravity deposit it: fin tops under the fan's blade sweep, fan blades toward the hub, upward faces, and the board just outside the cooler where fin exhaust spills. The lit dust shader adds fibre grain, relief and a soft sheen at grazing angles, and feathers patch edges. Fan dust is generated only on exposed upper faces, so it does not appear inside the housing or beneath blades. Cleaning one surface leaves the other parts and sides dirty, including after detachment or refit. Imported mesh winding is corrected so masks align with rendered and picked faces; decorative pieces over the fan hub do not block cleaning its cap.
 - Focus works on the full card or a selected detached fan/heatsink. E picks up a detached part even with a tool equipped; R opens its focus view; E on the mat places the part while keeping your tool. Tools can be picked up or returned while holding the part. New metadata-defined assemblies share this inspection path. Detaching/refitting still requires empty hands. Holding a detached fan does not block screwdriver work on the remaining board; full, partially dismantled, and bare boards remain serviceable on the mat. After returning the tool in focus, click the cable to unplug it or a loosened assembly to lift it.
 - **Flick the fan** in focus (R) with empty hands (Q to return a tool). Click a blade for a repeatable spin or drag it around the hub and release to choose direction and strength. Try the same click after cleaning. A clogged fan flutters and stops quickly, while a clean fan spins up faster under the blower and coasts with a fading whir. Works on the card or the detached fan. Use the shroud to lift a loosened fan.
-- Focus cleaning: hold LMB and sweep over visible dust; RMB drag or Flip part exposes the backplate. Only the selected part and its live dust masks appear in focus; the progress bar tracks that part. A large Return tool area puts the equipped tool away and leaves the card view open.
+- Focus cleaning: hold LMB and sweep over visible dust; RMB drag or Flip exposes the backplate. Only the selected part and its live dust masks appear in focus; watch the dust clear as you work. Choose **Put away** to return the tool and stay in focus.
 - Shop **air blower** (electric duster) in the tool bag's last pocket. It works in focus: hold LMB and sweep its narrow jet. Thick felt lifts quickly in clumps; the last thin film clings and needs steady air. Air also carries a little way past the aimed surface into faces turned toward it, such as fin gaps or the fins under the fan. Cleaned dust leaves as a soft cloud with falling flakes. Its motor (a synthesized placeholder until `assets/sounds/air_blower.wav` is supplied) winds up on the trigger and coasts down after release. Blowing on an idle fan's rotor freewheels it, then it coasts to a stop; a dry bearing grinds while it spins, and the rotor cannot be serviced until it stops.
 - Development-only **Dev blower** in the toolbox. Its nozzle follows the crosshair and must point at a visible part to remove dust. Holding the trigger plays the supplied air recording, with its steady section looped. The Tab menu shows overall and per-part cleanliness. At 98% cleanliness, that part's remaining dust clears and its jingle plays once (unless sound is muted).
 - The Escape menu opens with collapsed sections: **Dust & diagnostics**, **Assembly**, **Fault setup**, **Repair speeds**, **Lighting**, **Map** and **Sound**. Click a header to expand or collapse its subpanel; expanded groups scroll inside the menu when needed. The six debug sections appear only in debug builds. **Map** has opacity sliders for the neighbourhood map's green (your turf and influence) and the contested red, applied to the N map and the wall screen and saved into `tuning/map.cfg`.
@@ -47,11 +47,15 @@ Developed and checked with **Godot 4.7.2**, using **GDScript and the Compatibili
 
 ## Controls
 
-The HUD shows what works right now: the prompt under the crosshair lists the aimed thing's
-actions, and the panel at the bottom shows what each hand holds with its keys (the card or a
-lifted part on the left, the tool on the right). The top-right bar shows your money, the clock,
-the job on the bench, the board and anyone at the hatch; a receipt pops up when a card goes
-back. The full key list is under Escape > Controls.
+The top-right ticket shows your current repair and pay under the clock and wallet.
+A **~** marks a customer quote. The ticket flags jobs due today or overdue.
+The prompt below the crosshair shows what you can do. Use the corner shortcuts
+to inspect a held part or swap tools. Escape > Controls has the full key list.
+
+At the shop computer, point at a job on **F1** to read its note, deadline and
+missing tools below the list. A padlock means you need equipment. **Accept**
+takes the job. Open **F2** for the running bill. After a return, step away from
+the computer to see the receipt.
 
 | Action | Control |
 | --- | --- |
@@ -73,8 +77,8 @@ back. The full key list is under Escape > Controls.
 | Monitor power | E on its physical button; monitor power does not disconnect board power |
 | Switch tool (anywhere) | **T**: opens the tool bag from anywhere, including while holding a part or inside a service close-up. Pick a tool (or Empty hands) and you return to where you were; from a close-up it reopens on the same part, framed for the new tool. T or Esc closes the bag. |
 | Select / switch tool | Click the tool bag or press E on it; wait for it to unroll, then click a tool or select its label with arrow keys + Enter. Esc rolls it closed. |
-| Open GPU service window | With screwdriver, a blower or a paste tool equipped, click the GPU/backplate, screw or empty seat. E picks up the GPU instead; R while holding it opens focus. The room blurs behind the sharp GPU. RMB drag rotates the view; wheel zooms; Flip part reveals the other side. Click Return tool to put the tool away without closing focus. Esc closes. |
-| Turn/refit screw | In the service window, hold LMB on a screw or empty seat. A refit screw seats immediately; holding turns it, releasing pauses. |
+| Open GPU service window | With screwdriver, a blower or a paste tool equipped, click the GPU/backplate, screw or empty seat. E picks up the GPU instead; R while holding it opens focus. The room blurs behind the sharp GPU. RMB drag rotates the view; wheel zooms; Flip reveals the other side. Click Put away to put the tool away without closing focus. Esc closes. |
+| Turn/refit screw | In focus, aim the screwdriver tip at a screw or empty seat and hold LMB. The handle turns with the screw on the manual driver. The electric driver spins just the bit and chuck. A refit screw seats immediately; holding turns it, releasing pauses. |
 | Connect fan cable | With empty tool hand, E on plug/socket/wire |
 | Lift assembly | E on fan/heatsink after removing its cable/screw dependencies |
 | Rotate / place / refit assembly | RMB + mouse / E on clear repair tabletop / Q; cooler refits before fan |
@@ -84,7 +88,7 @@ back. The full key list is under Escape > Controls.
 | Remove megacorp glue | After buying them: E on the heat gun on its stand at the right of the bench (or take the suction pen from the tool roll's last pocket), then click the GPU for focus. Heat gun: hold LMB and every glue blob facing you warms until it glows soft (flip the part for the other side). Suction pen: hold LMB on soft glue to suck it off. Q returns the gun to its stand and the pen to the roll. See [Megacorp warranty glue](#megacorp-warranty-glue). |
 | Respray a fan shroud | Load the spray gun on its stand at the front right of the bench: click its paint cup for the next colour, its back knob for matte / gloss. Take the fan off the card (unplug its cable, unscrew its four screws, lift it). E on the gun's body, click the detached fan for focus, then hold LMB and sweep the spray over the shroud; RMB drag to reach the sides. In focus the **Colour** and **Finish** buttons reload the gun in hand. Q returns the gun to its stand. See [Resprays](#resprays). |
 | Repaste | With the heatsink removed, equip spudger / IPA wipe / paste syringe and click the GPU or detached heatsink. Hold LMB on the framed die or base to scrape, wipe or squeeze. See [Repasting](#repasting). |
-| Oil the fan bearing | In focus on the detached fan: click the hub sticker, then the hub to pull the rotor. Hold LMB along the shaft with the IPA wipe, then on the bearing with the fan oiler. Click the rotor to refit it. See [Fan bearing](#fan-bearing). |
+| Oil the fan bearing | In focus on the detached fan: click the hub sticker, then the hub to pull the rotor. Hold LMB along the shaft with the IPA wipe, then aim the oiler at the bearing and hold LMB until a drop falls from the needle. Click the rotor to refit it. See [Fan bearing](#fan-bearing). |
 | Place / retrieve a tool | E on clear repair tabletop / E on placed tool |
 | Return equipped tool | Q, also inside a service close-up (the part stays in hand and the close-up stays open). With a part in one hand and a tool in the other, Q returns the tool first; press Q again to return or refit the part. The thermal camera returns to its desk stand, other tools to the toolbox. |
 | Debug clean/disassemble and dust highlight | Tab to release mouse and open the debug cleaning menu |
@@ -171,7 +175,7 @@ Main Run Args**.
 
 ## Repair jobs
 
-Play opens in a small, worn workshop with an empty bench and an air blower. In developer mode **unlimited funds is enabled**; turn it off on the PC shop page to use the $100 starting wallet and job earnings. Player mode always uses the wallet.
+Play opens in a small, worn workshop with an air blower and a basic screwdriver. A budget test rig stands in the free first expansion to the left. In developer mode **unlimited funds is enabled**; turn it off on the PC shop page to use the $100 starting wallet and job earnings. Player mode always uses the wallet.
 
 **The first customer.** A new game (not a loaded one) skips the job board for its first job:
 at 09:00 you stand facing the delivery hatch while someone from Lakeside Lane comes up the
@@ -269,11 +273,11 @@ An exterior-fan-cleaning referral always remains available for $25 and needs onl
 
 Use the PC and press **F4** for **Bench Supply**, or click its Shop tab. Scroll the page; Tools, Equipment and Workshop select departments. In developer mode **Unlimited funds** starts on. Switch it off to have purchases subtract from your wallet; player mode has no switch and always pays. Prices are provisional; purchases are kept in saved games.
 
-- Tools: air blower $35 (already owned), screwdriver $30, electric screwdriver $150 (three times faster, does every screwdriver job), magnetic screw plate $600 (removes four screws together), spudger $12, IPA kit $18, paste syringe $25, fan oiler $20, loupe $45, thermal camera $175, heat gun $40, suction pen $30, spray gun $15, and Dev blower $500 in development builds. Hand tools fill their roll pockets; the thermal camera, heat gun and spray gun arrive on their own bench stands. Consumable refills (and every paint) are included for now.
+- Tools: air blower $35 (already owned), screwdriver $30 (already owned), electric screwdriver $150 (three times faster, does every screwdriver job), magnetic screw plate $600 (removes or refits four screws together), spudger $12, IPA kit $18, paste syringe $25, fan oiler $20, loupe $45, thermal camera $175, heat gun $40, suction pen $30, spray gun $15, and Dev blower $500 in development builds. Hand tools fill their roll pockets; the thermal camera, heat gun and spray gun arrive on their own bench stands. Consumable refills (and every paint) are included for now.
 Every item has a card with a product shot; hover a card to turn the item on its turntable.
 
-- Equipment: budget test rig $150 (the test board on an old tabletop over two plywood crates; its monitor shows the picture and frame rate but no temperature or clock), testing station $400 (compact table, board and a monitor with the sensor readout), and queue display $120. The two test benches are one piece: buying the station over the rig **UPGRADES** it where it stands (legs instead of crates, the full readout), and the rig's card then shows **UPGRADED**. Bought equipment waits in storage. **PLACE** (or **MOVE** once placed) opens build view holding it.
-- Workshop: lighting $150 and paint/bench refinishing $250 improve the starter room. The neighbourhood map screen ($90) goes up on the window wall beside the window, between it and the front corner. **Shop expansion** ($150, then $300, then $600) is bought in build view: **BUILD** opens it ready to plop one down.
+- Equipment: budget test rig $150 (included in new games, the test board on an old tabletop over two plywood crates; its monitor shows the picture and frame rate but no temperature or clock), testing station $400 (compact table, board and a monitor with the sensor readout), and queue display $120. The two test benches are one piece: buying the station over the rig **UPGRADES** it where it stands (legs instead of crates, the full readout), and the rig's card then shows **UPGRADED**. Bought equipment waits in storage. **PLACE** (or **MOVE** once placed) opens build view holding it.
+- Workshop: lighting $150 and paint/bench refinishing $250 improve the starter room. The neighbourhood map screen ($90) goes up on the window wall beside the window, between it and the front corner. **Shop expansion** (first included in new games, then $300 and $600) is bought in build view: **BUILD** opens it ready to plop one down.
 
 ### Build view
 
@@ -283,7 +287,7 @@ Press **B** with empty hands (or use BUILD / PLACE / MOVE on the website) to loo
 - **Equipment:** click a placed piece (or **MOVE** in the panel) to pick it up. The repair desk and shop computer move the same way but stay in the shop (no stash); clear the desk first (card refitted, tools put away, test station empty) and everything on it rides along. Each workstation keeps standing room clear in front of it. Move the mouse to a clear spot, **R** rotates and click places it on a green footprint. **X** (or **STASH**) puts it back in storage; stored pieces are listed with **PLACE**. The door, hatch, other furniture, you and the station's working aisle must remain clear. Empty the test station before moving it.
 - **WASD** / middle drag pans, the wheel zooms, **Esc**, **Q** or right-click steps back, and **B** returns to first person.
 
-**Magnetic screw plate** opens in focus when you click the GPU with the tool equipped. Click the fan shroud to remove all four fan screws. For the rear screws, first unplug the fan cable by hand. Equip the plate, use **Flip part** to see the back, then click the back plate to place the tool. Hold the left mouse button on either end of the tool and drag outward until it clicks. All four screws come out automatically. Release early to retract and try again. Clear any glue first. Use a screwdriver for individual screws and refitting.
+**Magnetic screw plate** opens in focus when you click the GPU with the tool equipped. Click the fan shroud to remove all four fan screws. For the rear screws, first unplug the fan cable by hand. Equip the plate, use **Flip** to see the back, then click the back plate to place the tool. Hold the left mouse button on either end of the tool and drag outward until it clicks. All four screws come out automatically. Release early to retract and try again. Clear any glue first. To refit, seat the assembly by hand and repeat the same action with all four screws in the tray. Use a screwdriver for individual screws or mixed sets.
 
 Start with the **$25 exterior fan clean**; it needs only the blower and always replenishes. A tech has already tested their card and tagged its faults, so it needs only the tools for those: the screwdriver for an internal dust clean ($40), the IPA kit and oiler for a dry bearing ($45), the spudger, IPA kit and syringe for dried paste ($60). A respray needs the screwdriver and spray gun. Customers' cards are diagnosed here, on a placed test bench (rig or station) with the thermal camera. A megacorp card glued shut also needs the heat gun and suction pen. Buying a bench without placing it does not unlock its jobs.
 
@@ -526,9 +530,9 @@ Both surfaces need the same two stages:
 2. **IPA wipe**: hold and rub to lift the film and dissolve leftover gum. Alcohol
    only smears glaze and crust, so scrape first. At about 95% the face clears with
    a jingle.
-3. **Paste syringe** (die only): hold to squeeze. The bead grows while you hold;
+3. **Paste syringe** (die only): hold to squeeze. The bead spreads outward from each press as you hold. You can
    drag to lay a line. Dot, line or X patterns come from how you move. The bar is
-   the amount squeezed; half-full is one full die of paste.
+   the amount squeezed; half-full is one die dose (0.06 g in about 0.73 seconds).
 4. Refit the heatsink. It presses the paste: the bond line over the die fills
    outward from where you placed paste, and excess squeezes onto the package. A
    Lego-style snap means the repaste is good (old paste gone, fresh paste pressed to

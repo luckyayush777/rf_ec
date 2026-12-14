@@ -98,6 +98,7 @@ var cleaning_panel: PanelContainer
 var reticle: Label
 var interaction_hint: Label
 var notice_label: Label
+var notice_time := 0.0
 var fps_mode := false
 ## Progression play: the first-person hint mentions build view (B).
 var build_hint := false
@@ -643,6 +644,9 @@ func build_fps_counter() -> void:
 	fps_label.text = "-- FPS"
 
 func _process(delta: float) -> void:
+	if notice_time > 0:
+		notice_time -= delta
+		if notice_time <= 0: notice_label.text = ""
 	fps_elapsed += delta
 	if fps_label == null or fps_elapsed < FPS_REFRESH: return
 	fps_elapsed = 0.0
@@ -823,12 +827,12 @@ func enable_first_person() -> void:
 	notice_label.offset_left = 24
 	notice_label.offset_top = 18
 	# Clear of the shop bar on the right.
-	notice_label.offset_right = overlay.shop_bar.offset_left - 24
+	notice_label.offset_right = -410
 	notice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	notice_label.text = "BENCH / REPAIR SHOP"
 	add_child(notice_label)
 	controls_label.text = "\n".join(["WASD  move", "Mouse  look", "E  interact with what you aim at", "Click  focus on a part / use the tool",
-		"Hold LMB  use the tool (blow, spray, heat)", "RMB + mouse  rotate the held part", "F  flip the held part", "R  focus on the held part",
+		"Hold LMB  use the tool (blow, spray, heat)", "RMB + mouse  rotate   ·   Wheel  zoom in focus", "Hold RMB  thermal scan", "F  flip the held part", "R  focus on the held part",
 		"T  tool bag", "Q  put the tool away, then the part back", "N  neighbourhood map"] + (["B  build view"] if build_hint else [])
 		+ ["F1-F4  computer pages: board, bench, ledger, shop", "M  mute", "F5 / F9  quicksave / load", "Tab / Esc  release the mouse, this menu"])
 	menu_section_buttons.controls.get_parent().show()
@@ -849,36 +853,36 @@ func update_reticle(hit: Dictionary, tools: Node, inspection: Node, service: Nod
 	# Only what works on the aimed thing; the hands panel shows the held items' keys and the
 	# Escape menu's Controls section the rest.
 	if parcel in ["held", "empty"]:
-		prompt = "[E] set the parcel down here" if action == "desk" else "Carry the parcel to the repair desk"
-		if parcel == "empty": prompt = "[E] set the empty box down on the floor or desk"
-		interaction_hint.text = prompt if captured else "Mouse released — Tab/Esc to resume"
+		prompt = "[E] Place" if action == "desk" else "Carry the parcel to the repair desk"
+		if parcel == "empty": prompt = "[E] Place box"
+		overlay.show_action(prompt if captured else "")
 		return
 	match action:
-		"seated": prompt = "[Hold LMB + move] rock the card in its slot   [E] remove GPU"
-		"computer": prompt = "[E] use the shop computer"
-		"register": prompt = "[E] use the cash register"
-		"cash": prompt = "[E] take cash and open the register"
-		"card": prompt = "[E] take card and open the reader"
-		"delivery_box": prompt = "[E] open the box"
+		"seated": prompt = "[E] Remove GPU   ·   Drag to rock"
+		"computer": prompt = "[E] Shop PC"
+		"register": prompt = "[E] Register"
+		"cash": prompt = "[E] Take cash"
+		"card": prompt = "[E] Take card"
+		"delivery_box": prompt = "[E] Open box"
 		"parcel": prompt = "[E] pick up the parcel"
-		"empty_box": prompt = "[E] pick up the empty box and move it aside"
-		"exit_door": prompt = "[E] leave the shop and end the day"
+		"empty_box": prompt = "[E] Move box"
+		"exit_door": prompt = "[E] end the day"
 		"sealed_box": prompt = "Thermal camera, still sealed"
-		"screw", "screw_hole": prompt = "[E] pick up GPU   [Click] focus" if tools.equipped_tool != "" else "Screwdriver required"
-		"gpu": prompt = "[E] pick up GPU   [Click] focus" if tools.focus_tool() else "[E] pick up / remove GPU"
-		"test_board": prompt = "[E] connect / remove GPU"
-		"monitor_power": prompt = "[E] monitor power"
-		"toolbox": prompt = "[E] unroll tool bag"
-		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen", "electric-screwdriver", "screw-plate": prompt = "[E] pick up " + action.replace("-", " ")
+		"screw", "screw_hole": prompt = "[E] Lift GPU   ·   Click to inspect" if tools.equipped_tool != "" else "Screwdriver required"
+		"gpu": prompt = "[E] Lift GPU   ·   Click to inspect" if tools.focus_tool() else "[E] Lift GPU"
+		"test_board": prompt = "[E] Connect GPU"
+		"monitor_power": prompt = "[E] Monitor power"
+		"toolbox": prompt = "[E] Open tools"
+		"screwdriver", "air-blower", "dev-blower", "thermal-camera", "spudger", "ipa-wipe", "paste-syringe", "fan-oiler", "loupe", "heat-gun", "suction-pen", "electric-screwdriver", "screw-plate": prompt = "[E] Take " + action.replace("-", " ")
 		# Its glowing cup and knob load it (gpu_paint.gd lights them while it is aimed at).
-		"spray-gun": prompt = "[E] pick up spray gun   ·   glowing cup: colour   ·   back knob: finish"
+		"spray-gun": prompt = "[E] Take spray gun"
 		"paint_colour": prompt = "[E] next paint colour"
 		"paint_finish": prompt = "[E] switch matte / gloss"
-		"cable": prompt = "[E] connect / disconnect fan cable"
-		"assembly": prompt = "[E] inspect GPU / lift loosened assembly"
+		"cable": prompt = "[E] Toggle fan cable"
+		"assembly": prompt = "[E] Lift"
 		"desk":
-			if tools.equipped_tool != "" or service.held_part != "" or inspection.held: prompt = "[E] place on desk"
-	interaction_hint.text = prompt if captured else "Mouse released — Tab/Esc to resume"
+			if tools.equipped_tool != "" or service.held_part != "" or inspection.held: prompt = "[E] Place"
+	overlay.show_action(prompt if captured else "")
 
 ## At the shop computer the cursor works the screen; the pause menu, reticle and hints stay
 ## away (the portal's own footer says how to step away).
@@ -886,7 +890,9 @@ func set_computer_mode(active: bool) -> void:
 	if not fps_mode: return
 	set_menu_open(false)
 	reticle.visible = not active
-	interaction_hint.text = ""
+	overlay.show_action("")
+	overlay.refresh()
+	notice_label.visible = not active
 	if active: show_map(false)
 
 ## The neighbourhood map shown with N, centred over the view on a dimmed backdrop.
@@ -918,7 +924,9 @@ func map_open() -> bool:
 
 func set_status(text: String) -> void:
 	status_label.text = text
-	if notice_label != null: notice_label.text = text
+	if notice_label != null:
+		notice_label.text = text
+		notice_time = 6.0
 
 func set_testing_mode(value: bool) -> void:
 	service_controls.visible = not value

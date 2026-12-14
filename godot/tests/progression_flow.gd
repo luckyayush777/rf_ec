@@ -104,6 +104,17 @@ func run() -> void:
 	await stand(bench, Vector3(17, -4.35, 4), bench.computer.screen.global_position)
 	bench.computer.use()
 	await create_timer(0.45).timeout
+	expect(not bench.hud.overlay.visible, "Workshop HUD covered the computer")
+	for offer in [starter, paste_job]:
+		var accept: Button = bench.computer.viewport.find_child("Accept%d" % offer.id, true, false)
+		bench.computer.push_pointer(accept.get_global_rect().get_center(), InputEventMouseMotion.new())
+		await process_frame
+		var detail: Label = bench.computer.job_notes.get_child(0).get_child(0)
+		if offer == starter:
+			expect(not accept.disabled and detail.text == "Blower only", "Starter job did not show its tool")
+			await capture("progression-job-board")
+		else:
+			expect(accept.disabled and detail.text.contains(jobs.missing_equipment(offer)[0]), "Locked job did not show missing equipment")
 	await capture("progression-locked-jobs")
 	key(bench, KEY_F4)
 	await process_frame

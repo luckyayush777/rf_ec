@@ -58,14 +58,27 @@ func run() -> void:
 	await bench.tools.equip("electric-screwdriver")
 	expect(bench.tools.equipped_tool == "electric-screwdriver" and bench.tools.driver_equipped() and bench.tools.focus_tool(),
 		"The electric screwdriver could not be taken as a screw driver")
+	var view: CanvasLayer = bench.closeup
+	view.show_view("service", bench.gpu)
+	view.direction = bench.gpu.global_basis.y.normalized()
+	await process_frame
+	await process_frame
 	expect(service.begin_screw("fan-screw-1"), "The electric screwdriver could not start a screw: %s" % [notices.back() if not notices.is_empty() else ""])
 	# One frame's audio update with no time passing (a real frame could finish the fast screw).
 	service._process(0.0)
 	expect(service.motor_audio.playing or service.muted, "The electric screwdriver made no motor sound")
 	expect(not service.audio.playing, "The electric screwdriver played the hand screwdriver's ratchet")
+	view.show_precision_tool(0.15)
+	var motor_body: Node3D = view.precision_view.models["electric-screwdriver"]
+	var barrel := motor_body.global_basis
+	var bit: Basis = view.precision_view.chuck.global_basis
 	service.advance_turn(0.25)
+	view.show_precision_tool(0.15)
+	expect(motor_body.is_visible_in_tree() and barrel.y.normalized().dot(motor_body.global_basis.y.normalized()) > 0.99 and
+		not bit.is_equal_approx(view.precision_view.chuck.global_basis), "Electric driver must spin only the bit")
 	var partway: float = service.turns["fan-screw-1"].progress
 	expect(is_equal_approx(partway, 0.25 * service.ELECTRIC_SPEED / 1.5), "The electric screwdriver turned at %.2f, not %.1fx" % [partway, service.ELECTRIC_SPEED])
+	await capture("electric-driver-turn")
 	service.advance_turn(0.3)
 	expect("fan-screw-1" in service.removed, "The electric screwdriver did not take the screw out in half a second")
 	await wait_for(func(): return not service.moving)
@@ -73,6 +86,7 @@ func run() -> void:
 	expect(service.begin_screw("fan-screw-1"), "The electric screwdriver could not refit the screw")
 	service.advance_turn(0.55)
 	expect("fan-screw-1" not in service.removed and not service.motor_audio.playing, "The electric screwdriver did not refit the screw, or kept whining")
+	view.close()
 	await bench.tools.return_tool()
 
 	# The plate: on a single screw it says to use the shroud.
@@ -80,7 +94,6 @@ func run() -> void:
 	expect(bench.tools.equipped_tool == "screw-plate" and bench.tools.focus_tool(), "The screw plate could not be taken as a focus tool")
 	expect(not service.begin_screw("fan-screw-2") and service.active_screw == "" and "fan shroud" in notices.back(), "The plate turned a single screw")
 	expect(bench.open_service_view({"action": "gpu", "target": bench.gpu}), "The plate did not open the card's focus view")
-	var view: CanvasLayer = bench.closeup
 	view.direction = bench.gpu.global_basis.y.normalized()
 	view.update_camera()
 	await process_frame
@@ -128,7 +141,9 @@ func run() -> void:
 	expect(not plate.visible and not service.motor_audio.playing, "The plate stayed on the fan or kept whining")
 	await capture("screw-plate-done")
 	# With screws out, it refuses.
-	expect(not service.stick_plate() and "already out" in notices.back(), "The plate went on with the fan screws out")
+	expect(service.stick_plate() and service.plate_refitting, "Fan refit refused")
+	expect(await wait_for(func(): return not service.busy, 4.0) and fan_screws.all(func(id): return id not in service.removed), "Fan screws did not tighten")
+	expect(service.stick_plate() and await wait_for(func(): return not service.busy, 4.0), "Fan removal after refit failed")
 	# Flip with the short setting, then extend and lock the plate on the rear pattern.
 	view.direction = -view.direction
 	view.update_camera()
@@ -192,6 +207,8 @@ func run() -> void:
 		var screw: Node3D = bench.asset_contract.objects[id]
 		expect(id in service.removed and screw.global_transform.is_equal_approx(service.tray_slot(id, screw)), "Missing tray screw " + id)
 	expect(not view.adjusting_plate and not plate.visible, "Plate stayed on the rear")
+	expect(service.stick_plate(true) and service.plate_refitting, "Rear refit refused")
+	expect(await wait_for(func(): return not service.busy, 4.0) and service.cooler_screws.all(func(id): return id not in service.removed), "Rear screws did not tighten")
 	view.close()
 	await bench.tools.return_tool()
 	# Only the fan cable (unplugged by hand as usual) still holds the fan, no screw.

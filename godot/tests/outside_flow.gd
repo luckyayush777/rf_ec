@@ -216,7 +216,9 @@ func run() -> void:
 	expect(jobs.is_tech(offer) and hatch.visitor == null and not hatch.visitor_coming(), "A tech's couriered card came with a visitor")
 	jobs.unbox()
 	expect(not jobs.busy and jobs.active().state == "boxed", "A parcel still on the counter could be unboxed")
-	expect("trade slot" in bench.hud.status_label.text, "The status did not point at the trade slot: %s" % bench.hud.status_label.text)
+	bench.hud.overlay.refresh()
+	expect(bench.hud.overlay.hatch.is_visible_in_tree() and "trade slot" in bench.hud.overlay.hatch.text,
+		"The trade slot destination disappeared while the parcel was still there")
 	var slot: Transform3D = hatch.slot_transform()
 	expect(slot.origin.z > Room.SLOT_Z.x and slot.origin.z < Room.SLOT_Z.y and slot.origin.z > Room.HATCH_Z.y, "The trade slot's counter spot was not beside the hatch")
 	await stand(bench, Vector3(25.0, -4.43, -2.0), Vector3(Room.WALL_X.x, 0.4, slot.origin.z))

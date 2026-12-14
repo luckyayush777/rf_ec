@@ -55,6 +55,7 @@ func run() -> void:
 	# The first customer is on the path with their card, and the player faces the hatch.
 	hurry(bench, not capturing())
 	bench.welcome()
+	expect(bench.shop.owns("screwdriver") and bench.shop.owns("test-rig") and bench.testing_station.available and bench.shop.placed["test-station"] and bench.shop.expansions == 1 and bench.shop.purchases.is_empty(), "Starter equipment missing or charged")
 	var job: Dictionary = jobs.active()
 	expect(job.get("first", false) and not jobs.is_tech(job) and job.get("exterior_clean", false) and job.faults == ["dust"] and job.glued.is_empty() and
 		job.quote == Jobs.FIRST_PRICE and job.fixed_price == Jobs.FIRST_PRICE and job.complaint in Jobs.FIRST_NOTES,
@@ -153,6 +154,10 @@ func run() -> void:
 	bench.welcome()
 	expect(jobs.queue.is_empty(), "A shop with a returned card welcomed a first customer again")
 
+	if capturing():
+		bench.build_view.open()
+		await create_timer(0.65).timeout
+		await capture("first-customer-layout")
 	bench.queue_free()
 	for frame in range(12): await process_frame
 	print("PASS: a new game opens on its first customer walking a dusty card up the path, facing the hatch; it needs only the blower, says how to go back once clean, bills its fixed price with a sure tip, comes back to a smile and points at the respray" if failures.is_empty() else "FAIL: " + str(failures))

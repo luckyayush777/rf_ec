@@ -1,9 +1,6 @@
 extends Control
-## The first-person HUD: the shop bar (money, clock, the job on the bench, the board and the
-## hatch), the action prompt under the crosshair (hud.gd writes it as `interaction_hint`), what
-## each hand holds with the keys that work on it, and a receipt when a card goes back. The layout
-## lives in scenes/hud_overlay.tscn so it can be arranged in the editor; this script only fills
-## it in from the bench's controllers.
+## Workshop instruments, job ticket, hand controls and return receipt.
+const Face = preload("res://scripts/bench_ui.gd")
 const RepairJobs = preload("res://scripts/repair_jobs.gd")
 const Paint = preload("res://scripts/gpu_paint.gd")
 ## Seconds between refreshes of the bar and the hands (the shop clock ticks every two seconds).
@@ -17,35 +14,15 @@ const PAID_COLOUR := Color("#2f8f5b")
 const UNPAID_COLOUR := Color("#b4472f")
 const INK := Color("#2b2b2b")
 const PART_NAMES := {"fan-assembly": "Fan", "cooler-assembly": "Heatsink"}
-## What the mouse does with each tool in the right hand.
-const TOOL_USE := {
-	"screwdriver": "[Click] board or screw: focus",
-	"electric-screwdriver": "[Click] board or screw: focus (3x speed)",
-	"screw-plate": "[Click] GPU, then fan shroud: all 4 screws",
-	"air-blower": "[Hold LMB] blow   [Click] part: focus",
-	"dev-blower": "[Hold LMB] blow   [Click] part: focus",
-	"thermal-camera": "[Hold RMB] thermal view",
-	"spudger": "[Click] GPU or heatsink: scrape",
-	"ipa-wipe": "[Click] die, heatsink or fan: wipe",
-	"paste-syringe": "[Click] clean die, then hold: paste",
-	"fan-oiler": "[Click] detached fan: oil",
-	"loupe": "[Click] GPU: gold fingers",
-	"heat-gun": "[Click] GPU, then hold: heat glue",
-	"suction-pen": "[Click] GPU, then hold: lift glue",
-	"spray-gun": "[Click] detached fan, then hold: spray",
-}
-
-@onready var shop_bar: PanelContainer = %ShopBar
+@onready var shop_bar: VBoxContainer = %ShopBar
 @onready var money: Label = %Money
 @onready var funds_tag: Label = %FundsTag
 @onready var clock: Label = %Clock
 @onready var job_label: Label = %Job
-@onready var job_detail: Label = %JobDetail
-@onready var board: Label = %Board
 @onready var hatch: Label = %Hatch
 @onready var gain: Label = %Gain
 @onready var prompt: Label = %Prompt
-@onready var hands: PanelContainer = %Hands
+@onready var hands: HBoxContainer = %Hands
 @onready var left_item: Label = %LeftItem
 @onready var left_keys: Label = %LeftKeys
 @onready var right_item: Label = %RightItem
@@ -64,13 +41,29 @@ var gain_motion: Tween
 
 func configure(world: Node3D) -> void:
 	bench = world
+	var bold := Face.UI.bold_font()
+	for label in [money, clock, funds_tag, gain, job_label, %Price, hatch, prompt, %ActionKey, %LeftKey, %RightKey, left_item, left_keys, right_item, right_keys]:
+		label.add_theme_font_override("font", bold)
+		label.add_theme_color_override("font_color", Face.CREAM)
+	for panel in [%Instrument, %Action, %Left, %Right]:
+		panel.add_theme_stylebox_override("panel", Face.enamel())
+	for key in [%ActionKey, %LeftKey, %RightKey]: Face.cap(key)
+	for label in [money, gain, funds_tag]: label.add_theme_color_override("font_color", Face.MINT)
+	var paper := Face.enamel(Color("#ffe4ae"), Color("#df8654"))
+	paper.set_corner_radius_all(3)
+	%Ticket.add_theme_stylebox_override("panel", paper)
+	%JobIcon.ink = Face.PETROL
+	for label in [job_label, %Price]: label.add_theme_color_override("font_color", Face.PETROL)
+	hatch.add_theme_stylebox_override("normal", Face.enamel())
+	hatch.size_flags_horizontal = SIZE_SHRINK_END
+	%Aim.hide()
 	bench.jobs.returned.connect(show_receipt)
 	if bench.delivery_window != null:
 		bench.delivery_window.arrived.connect(refresh_bar)
 	refresh()
 
 func _process(delta: float) -> void:
-	if receipt_left > 0.0:
+	if receipt_left > 0.0 and visible:
 		receipt_left -= delta
 		receipt.modulate.a = clampf(receipt_left / RECEIPT_FADE, 0.0, 1.0)
 		if receipt_left <= 0.0: receipt.hide()
@@ -81,7 +74,7 @@ func _process(delta: float) -> void:
 
 func refresh() -> void:
 	# Build view has its own panel and status line.
-	visible = bench.build_view == null or not bench.build_view.active
+	visible = not bench.computer.in_use and (bench.build_view == null or not bench.build_view.active) and (bench.closeup == null or bench.closeup.mode == "")
 	if not visible: return
 	refresh_bar()
 	refresh_hands()
@@ -92,52 +85,48 @@ func refresh_bar() -> void:
 	var jobs: Node = bench.jobs
 	money.text = "$%d" % jobs.balance
 	funds_tag.visible = bench.shop != null and bench.shop.unlimited_funds
-	clock.text = RepairJobs.clock_text(jobs.shop_minutes)
+	clock.text = RepairJobs.clock_text(jobs.shop_minutes).right(5)
+	%Daylight.symbol = "moon" if floori(jobs.shop_minutes) % 1440 >= 18 * 60 else "sun"
 	var job: Dictionary = jobs.active()
+	%JobIcon.visible = not job.is_empty()
+	%Price.show()
 	if not jobs.checkout.is_empty():
-		job_label.text = "Payment due   $%d" % jobs.checkout.result.amount
-		job_detail.text = "%s  ·  %s" % [jobs.checkout.result.customer, jobs.checkout.method.to_upper()]
+		job_label.text = "Collect " + jobs.checkout.method
+		%Price.text = "$%d" % jobs.checkout.result.amount
 	elif job.is_empty():
-		job_label.text = "No job on the bench"
-		job_detail.text = "Take one at the shop computer"
+		job_label.text = "Shop PC  ·  %d jobs" % jobs.offers.size()
+		%Price.hide()
 	else:
-		job_label.text = "#%d  %s" % [job.id, job_title(job)]
-		job_detail.text = "%s  ·  %s  ·  %s" % [job.customer, pay_text(job), jobs.due_text(job)]
-	board.text = board_text()
+		%JobIcon.symbol = Face.job_icon(job)
+		job_label.text = job_title(job)
+		%Price.text = "$%d" % job.pay if jobs.is_tech(job) else ("$%d" if job.get("first", false) else "~$%d") % job.quote
+		if jobs.due_day(job) <= jobs.day():
+			job_label.text += "  ·  " + jobs.due_text(job).replace("by end of today", "Due today")
 	hatch.text = hatch_text()
 	hatch.visible = hatch.text != ""
 
-## What the card is in for: a tech's tagged faults, a respray's colour, or a customer's
-## mystery (their note does not say what is wrong).
 func job_title(job: Dictionary) -> String:
-	if job.get("exterior_clean", false): return "Exterior fan clean"
-	if RepairJobs.is_respray(job): return "Respray, " + Paint.paint_label(job.get("paint", ""), job.get("finish", "gloss")).to_lower()
-	if bench.jobs.is_tech(job): return ", ".join(RepairJobs.fault_labels(job.faults))
-	return "Diagnose and repair"
+	if job.get("exterior_clean", false): return "Fan clean"
+	if RepairJobs.is_respray(job): return Paint.paint_label(job.paint, job.get("finish", "gloss")).capitalize()
+	if bench.jobs.is_tech(job): return " + ".join(RepairJobs.fault_labels(job.faults))
+	return "Diagnose"
 
-func pay_text(job: Dictionary) -> String:
-	if bench.jobs.is_tech(job): return "$%d" % job.pay
-	var quoted := "quote $%d" % job.get("quote", 0)
-	return quoted + (", $%d billed" % bench.jobs.bill(job).dollars if job.state == "bench" else "")
-
-func board_text() -> String:
-	var jobs: Node = bench.jobs
-	var equipped := 0
-	for offer in jobs.offers:
-		if jobs.missing_equipment(offer).is_empty(): equipped += 1
-	return "Board: %d job%s, %d you have the tools for" % [jobs.offers.size(), "" if jobs.offers.size() == 1 else "s", equipped]
+func show_action(value: String) -> void:
+	%Aim.visible = value != ""
+	%ActionKey.visible = value.begins_with("[E] ")
+	prompt.text = value.trim_prefix("[E] ")
 
 ## Someone at the window: a parcel to fetch, a customer walking up, or one collecting.
 func hatch_text() -> String:
 	var window: Node3D = bench.delivery_window
 	if window == null: return ""
 	if not bench.jobs.checkout.is_empty():
-		return "Use the register left of the hatch" if bench.jobs.checkout_ready() else "Customer coming to pay"
+		return "Register  ·  Left of hatch" if bench.jobs.checkout_ready() else "Customer on the way"
 	var job: Dictionary = bench.jobs.active()
 	var location: String = bench.delivery_box.location
 	if location == "sill" and not job.is_empty():
-		return "Parcel waiting at the " + ("trade slot" if bench.jobs.is_tech(job) else "hatch")
-	if location == "outside" and window.visitor_coming(): return "%s is walking up to the hatch" % job.get("customer", "A customer")
+		return "Parcel  ·  " + ("trade slot" if bench.jobs.is_tech(job) else "hatch")
+	if location == "outside" and window.visitor_coming(): return "%s walking up" % job.get("customer", "Customer")
 	if location == "outside" and window.state in ["handing", "sliding"] and not job.get("person", {}).is_empty():
 		return "A family is at the hatch" if job.person.has("child") else "A customer is at the hatch"
 	if location == "outside" and not job.is_empty(): return "Courier on the way to the trade slot"
@@ -146,36 +135,30 @@ func hatch_text() -> String:
 
 # --- Hands --------------------------------------------------------------------------------------
 
-## The left hand holds the card or a lifted part, the right a tool; a parcel takes both. Q empties
-## the tool hand first, so it is only offered on the left when the right is empty.
 func refresh_hands() -> void:
-	hands.visible = bench.camera_rig.captured and not bench.computer.in_use
+	hands.visible = bench.camera_rig.captured
 	if not hands.visible: return
-	if bench.carrying_parcel():
-		set_hand(left_item, left_keys, "Empty box" if bench.carrying_empty_box() else "Parcel", "[E] set down   [Q] put back")
-		set_hand(right_item, right_keys, "(both hands)", "")
-		return
-	var tool: String = bench.tools.equipped_tool
+	var parcel: bool = bench.carrying_parcel()
 	var held: String = bench.service.held_part
-	var part: String = "GPU" if bench.inspection.held else PART_NAMES.get(held, held.capitalize())
-	if part == "":
-		set_hand(left_item, left_keys, "Empty", "[E] pick up")
-	else:
-		var keys := "[R] focus   [RMB] rotate   [F] flip"
-		if tool == "": keys += "   [Q] " + ("put back" if bench.inspection.held else "refit")
-		set_hand(left_item, left_keys, part, keys)
-	if tool == "":
-		set_hand(right_item, right_keys, "Empty", "[T] tool bag")
+	var tool: String = bench.tools.equipped_tool
+	%Left.visible = parcel or bench.inspection.held or held != ""
+	%Right.visible = not parcel
+	if parcel:
+		%LeftIcon.symbol = "tools"
+		left_item.text = "Empty box" if bench.carrying_empty_box() else "Parcel"
+		%LeftKey.text = "Q"
+		left_keys.text = "Put back"
 		return
-	var title: String = bench.tools.NAMES.get(tool, tool)
-	title = title.left(1).to_upper() + title.substr(1)
-	if tool == "spray-gun": title += " (%s)" % Paint.paint_label(bench.paint.gun_colour, bench.paint.gun_finish).to_lower()
-	set_hand(right_item, right_keys, title, TOOL_USE.get(tool, "") + "\n[Q] put away   [T] swap")
-
-func set_hand(item: Label, keys: Label, title: String, text: String) -> void:
-	item.text = title
-	keys.text = text
-	keys.visible = text != ""
+	%LeftIcon.symbol = "fan" if held == "fan-assembly" else "gpu"
+	left_item.text = "GPU" if bench.inspection.held else PART_NAMES.get(held, held.capitalize())
+	%LeftKey.text = "R"
+	left_keys.text = "Inspect"
+	%RightIcon.symbol = "blower" if bench.tools.blower_equipped() else "paint" if tool == "spray-gun" else "tools"
+	right_item.text = String(bench.tools.NAMES.get(tool, "")).capitalize()
+	if tool == "spray-gun": right_item.text = Paint.paint_label(bench.paint.gun_colour, bench.paint.gun_finish)
+	right_item.visible = tool != ""
+	%RightKey.text = "T"
+	right_keys.text = "Tools" if tool == "" else "Swap"
 
 # --- Receipt ------------------------------------------------------------------------------------
 

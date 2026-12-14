@@ -300,12 +300,12 @@ func run() -> void:
 	await switch_tool(bench, "paste-syringe")
 	expect(await open_face(bench, bench.gpu, "gpu") and view.paste_face() == "die", "Syringe view lost the die")
 	var die_layer: MeshInstance3D = paste.faces.die.mesh
-	squeeze_at(bench, view, view.camera.unproject_position(die_layer.global_position), 1.5)
+	squeeze_at(bench, view, view.camera.unproject_position(die_layer.global_position), 0.29)
 	var bead: float = paste.paste_volume()
 	expect(paste.squeeze_sound.stream != null and paste.squeeze_sound.target > 0.0,
 		"The held squeeze did not drive its toothpaste loop")
 	expect(bead > 0.3 * paste.IDEAL_VOLUME and bead < 0.5 * paste.IDEAL_VOLUME, "Squeeze rate did not build a bead (%.1f)" % bead)
-	squeeze_at(bench, view, view.camera.unproject_position(die_layer.global_position), 2.2)
+	squeeze_at(bench, view, view.camera.unproject_position(die_layer.global_position), 0.44)
 	expect(absf(paste.paste_volume() - paste.IDEAL_VOLUME) < 0.1 * paste.IDEAL_VOLUME, "Held squeeze did not reach a full dot")
 	await capture("paste-die-dot")
 	view.close()
@@ -332,6 +332,12 @@ func run() -> void:
 	expect(await open_face(bench, bench.gpu, "gpu"), "Die imprint view did not open")
 	await capture("paste-imprint-die")
 	view.close()
+	clear_paste(paste)
+	paste.squeeze("die", Vector2(9.5, 14.5), 0.2)
+	var layer: PackedFloat32Array = paste.faces.die.paste
+	var origin: int = 14 * paste.N + 9
+	expect(layer[origin + 2] > 0.0 and is_equal_approx(layer[origin - 2], layer[origin + 2]) and layer[origin + 8] == 0.0, "Bead failed to spread locally from the press")
+	expect(absf(paste.paste_volume() - 0.2 * paste.SQUEEZE_RATE) < 0.01, "Bead flow lost paste")
 	# Pattern physics: an X of the same volume reaches the corners a dot misses.
 	var middle: float = paste.N * 0.5
 	var low: float = paste.MARGIN + 1.5

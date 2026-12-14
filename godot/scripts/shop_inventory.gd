@@ -15,7 +15,7 @@ const CATALOG := {
 	"air-blower": {"name": "Air blower", "price": 35, "section": "Tools", "description": "Starter tool. Clean the exterior fan without opening the card."},
 	"screwdriver": {"name": "Precision screwdriver", "price": 30, "section": "Tools", "description": "Open the cooler and fan for internal service."},
 	"electric-screwdriver": {"name": "Electric screwdriver", "price": 150, "section": "Tools", "description": "Spins screws out and back in three times faster than the precision screwdriver. Does every screwdriver job. Rolls into its tool-roll pocket."},
-	"screw-plate": {"name": "Magnetic screw plate", "price": 600, "section": "Tools", "description": "Click the fan shroud or stretch the plate on the back until it clicks to remove four screws at once. Refitting still takes a screwdriver."},
+	"screw-plate": {"name": "Magnetic screw plate", "price": 600, "section": "Tools", "description": "Click the fan shroud or stretch the plate on the back until it clicks to remove or refit four screws at once."},
 	"spudger": {"name": "Plastic spudger", "price": 12, "section": "Tools", "description": "Scrape hardened thermal compound."},
 	"ipa-wipe": {"name": "IPA cleaning kit", "price": 18, "section": "Tools", "description": "Clean paste residue and the fan shaft. Refills included for now."},
 	"paste-syringe": {"name": "Thermal paste syringe", "price": 25, "section": "Tools", "description": "Apply fresh compound. Refills included for now."},
@@ -273,7 +273,17 @@ func purchase(id: String) -> bool:
 	jobs.changed.emit()
 	return true
 
-## What owning an item does to the shop, whether it was just bought or came with a saved game.
+## New games receive the first square and equipment without a purchase.
+func starter_equipment() -> void:
+	if owns(RIG) or owns(BENCH): return
+	load_state({"owned": ["screwdriver", RIG], "expansions": [KIT_SQUARES[0]]})
+	var was_muted := muted
+	muted = true
+	if not place_at(BENCH, Vector2(-4, -5), 1):
+		place_near(BENCH, equipment["repair-desk"].global_position)
+	muted = was_muted
+
+## Apply ownership effects for purchases and saved games.
 func unlock(id: String) -> void:
 	owned[id] = true
 	if id in bench.tools.TOOLS: bench.tools.set_locked(id, false)

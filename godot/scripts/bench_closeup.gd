@@ -1,5 +1,6 @@
 extends CanvasLayer
 ## Independent viewing camera; live mesh proxies preserve all gameplay transforms.
+const Face = preload("res://scripts/bench_ui.gd")
 const GameMode = preload("res://scripts/game_mode.gd")
 const Picker = preload("res://scripts/interaction_picker.gd")
 const Contract = preload("res://scripts/asset_contract.gd")
@@ -7,6 +8,7 @@ var bench: Node3D
 var mode := ""
 var overlay: ColorRect
 var viewport: SubViewport
+var bag_space: Control
 var surface: SubViewportContainer
 var camera: Camera3D
 var stage: Node3D
@@ -21,6 +23,9 @@ var flick_tangent := Vector2.ZERO
 var flick_origin := Vector2.ZERO
 var flick_travel := 0.0
 var status: Label
+var gesture: Control
+var measured_hint := ""
+var hint_width := 0.0
 var progress: ProgressBar
 var was_captured := false
 var selected_screw := ""
@@ -39,6 +44,9 @@ var lens_motion: Tween
 ## its edge) or the IPA pad pressed flat (greying as it lifts residue). Built in cell units and
 ## scaled to the face; lifted while hovering, pressed while LMB is held.
 var work_tools: Dictionary = {}
+var precision_view := preload("res://scripts/precision_tool_view.gd").new()
+var cursor_hidden := false
+var window_focused := true
 var blade_tilt: Node3D
 var blade_bead: MeshInstance3D
 var pad_material: StandardMaterial3D
@@ -74,15 +82,26 @@ func configure(owner_bench: Node3D) -> void:
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 24)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(margin)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(column)
-	status = Label.new()
-	status.add_theme_font_size_override("font_size", 21)
-	status.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	status.add_theme_constant_override("shadow_offset_y", 2)
-	column.add_child(status)
+	var badge := PanelContainer.new()
+	badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	badge.add_theme_stylebox_override("panel", Face.enamel())
+	column.add_child(badge)
+	var hint := HBoxContainer.new()
+	hint.add_theme_constant_override("separation", 10)
+	badge.add_child(hint)
+	gesture = Face.new("mouse", 28)
+	hint.add_child(gesture)
+	status = Face.UI.label("", 18, Face.CREAM, true)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status.custom_minimum_size.x = 110
+	hint.add_child(status)
 	surface = SubViewportContainer.new()
 	# The transparent view renders premultiplied colour; composite it that way so thin dust
 	# clouds over the empty background are not darkened.
@@ -90,8 +109,15 @@ func configure(owner_bench: Node3D) -> void:
 	composite.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
 	surface.material = composite
 	surface.stretch = true
-	surface.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(surface)
+	# The service camera fills the screen behind floating controls. Reserve the
+	# space between them for the tool roll, which can have several rows of buttons.
+	overlay.add_child(surface)
+	overlay.move_child(surface, 0)
+	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bag_space = Control.new()
+	bag_space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bag_space.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(bag_space)
 	viewport = SubViewport.new()
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true
@@ -137,9 +163,16 @@ func configure(owner_bench: Node3D) -> void:
 	power.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lens.hide()
 	progress = ProgressBar.new()
-	progress.custom_minimum_size.y = 12
+	progress.custom_minimum_size = Vector2(260, 8)
+	progress.show_percentage = false
+	progress.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	progress.add_theme_stylebox_override("background", Face.UI.flat(Face.PETROL, 4))
+	progress.add_theme_stylebox_override("fill", Face.UI.flat(Face.MINT, 4))
 	column.add_child(progress)
 	var bar := HFlowContainer.new()
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.alignment = FlowContainer.ALIGNMENT_CENTER
+	bar.add_theme_constant_override("h_separation", 2)
 	column.add_child(bar)
 	# Lifted dust shows here too: the same MultiMesh, drawn in this view's world.
 	puff_view = MultiMeshInstance3D.new()
@@ -148,21 +181,22 @@ func configure(owner_bench: Node3D) -> void:
 	puff_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	stage.add_child(puff_view)
 	build_work_tools()
-	for item in [["Flip part", "flip"], ["Return tool", "return"], ["Screwdriver", "screwdriver"], ["Electric screwdriver", "electric-screwdriver"], ["Screw plate", "screw-plate"],
+	for item in [["↻   Flip", "flip"], ["Put away", "return"], ["Screwdriver", "screwdriver"], ["Electric screwdriver", "electric-screwdriver"], ["Screw plate", "screw-plate"],
 			["Air blower", "air-blower"], ["Dev blower", "dev-blower"],
 			["Spudger", "spudger"], ["IPA wipe", "ipa-wipe"], ["Paste syringe", "paste-syringe"], ["Fan oiler", "fan-oiler"],
 			["Loupe", "loupe"], ["Thermal camera (stand)", "thermal-camera"], ["Heat gun (stand)", "heat-gun"], ["Suction pen", "suction-pen"],
-			["Spray gun (stand)", "spray-gun"], ["Empty hands", ""], ["Close / Esc", "close"]]:
+			["Spray gun (stand)", "spray-gun"], ["Empty hands", ""], ["Esc    Back", "close"]]:
 		var button := Button.new()
 		button.text = item[0]
 		button.custom_minimum_size.y = 42
 		var id: String = item[1]
 		button.set_meta("id", id)
 		button.set_meta("label", item[0])
+		style_button(button)
 		bar.add_child(button)
 		if id == "return":
 			return_area = button
-			button.custom_minimum_size = Vector2(230, 54)
+			button.custom_minimum_size = Vector2(155, 48)
 			button.pressed.connect(return_equipped_tool)
 		elif id == "close":
 			button.pressed.connect(request_close)
@@ -183,6 +217,7 @@ func configure(owner_bench: Node3D) -> void:
 		button.custom_minimum_size.y = 42
 		button.set_meta("id", item[0])
 		button.pressed.connect(item[1])
+		style_button(button)
 		bar.add_child(button)
 		paint_buttons.append(button)
 	bench.hud.tool_overlay = overlay
@@ -201,6 +236,18 @@ func configure(owner_bench: Node3D) -> void:
 		if mode == "service": status.text = message)
 	overlay.hide()
 
+func style_button(button: Button) -> void:
+	button.add_theme_font_override("font", Face.UI.bold_font())
+	button.add_theme_font_size_override("font_size", 17)
+	button.add_theme_color_override("font_color", Face.CREAM)
+	button.add_theme_color_override("font_hover_color", Face.CREAM)
+	button.add_theme_stylebox_override("normal", Face.enamel())
+	button.add_theme_stylebox_override("hover", Face.enamel(Color("#235455"), Face.GOLD))
+	button.add_theme_stylebox_override("pressed", Face.enamel(Color("#09262b"), Face.MINT))
+	button.add_theme_stylebox_override("disabled", Face.enamel(Color("#253335")))
+	var focus := Face.UI.flat(Color.TRANSPARENT, 10, Face.GOLD)
+	button.add_theme_stylebox_override("focus", focus)
+
 func work_part(parent: Node3D, mesh: Mesh, at: Vector3, material: Material, turn := Vector3.ZERO) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
@@ -212,6 +259,7 @@ func work_part(parent: Node3D, mesh: Mesh, at: Vector3, material: Material, turn
 	return node
 
 func build_work_tools() -> void:
+	stage.add_child(precision_view)
 	var shapes: Node3D = preload("res://scenes/work_tool_shapes.tscn").instantiate()
 	var plastic := StandardMaterial3D.new()
 	plastic.albedo_color = Color("426485")
@@ -298,7 +346,13 @@ func contains_subject(node: Node) -> bool:
 	return subject != null and (node == subject or subject.is_ancestor_of(node))
 
 func show_view(kind: String, selected_part: Node3D = null) -> void:
+	stow_precision_tool()
 	mode = kind
+	var parent: Control = bag_space if mode == "bag" else overlay
+	if surface.get_parent() != parent:
+		surface.reparent(parent, false)
+		parent.move_child(surface, 0)
+		surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	subject = selected_part if selected_part != null else bench.gpu
 	if mode == "bag": subject = bench.tools.toolbox
 	was_captured = bench.camera_rig.captured
@@ -342,7 +396,7 @@ func show_view(kind: String, selected_part: Node3D = null) -> void:
 		var id: String = button.get_meta("id")
 		button.visible = id == "close" or (id in ["flip", "return"] if mode == "service" else id not in ["flip", "return"])
 		if (id == "dev-blower" and not GameMode.dev()) or id in bench.tools.locked: button.hide()
-	progress.visible = mode == "service"
+	progress.hide()
 	overlay.show()
 	update_camera()
 	sync_proxies()
@@ -363,7 +417,11 @@ func frame_view() -> void:
 		center = bounds.get_center()
 		distance = maxf(bounds.size.length() * 0.40 / tan(deg_to_rad(camera.fov * 0.5)), 1)
 		direction = (bench.camera_rig.camera.global_position - center).normalized()
-	status.text = ("GPU" if subject == bench.gpu else bench.service.assembly_name(String(subject.name)).to_upper()) + " SERVICE  /  Hold LMB: use tool   •   T: tools   •   Q: return tool   •   RMB drag: rotate   •   Wheel: zoom" if mode == "service" else "ENGINEER'S TOOL ROLL  /  Select a tool or its label   •   T or Esc: close"
+	gesture.visible = mode == "service" and bench.tools.equipped_tool != ""
+	status.text = "Tool roll" if mode == "bag" else "Inspect"
+	if mode == "service":
+		if bench.tools.driver_equipped(): status.text = "Hold to turn"
+		elif bench.tools.blower_equipped(): status.text = "Blow   ↔"
 	var face := paste_face()
 	if face != "":
 		# Paste work frames the exposed contact face, looking straight at it.
@@ -372,10 +430,8 @@ func frame_view() -> void:
 		center = face_layer.global_position
 		distance = maxf(span * 0.5 / tan(deg_to_rad(camera.fov * 0.5)), 0.2)
 		direction = (face_layer.global_basis.y.normalized() + face_layer.global_basis.z.normalized() * 0.35).normalized()
-		status.text = ("GPU DIE" if face == "die" else "HEATSINK BASE") + "  /  " + {
-			"spudger": "Hold and drag LMB to scrape the old crust",
-			"ipa-wipe": "Hold and rub LMB to lift the film and stray paste",
-			"paste-syringe": "Hold LMB to squeeze paste; drag to lay a line" if face == "die" else "Check the imprint. Fresh paste goes on the die"}[bench.tools.equipped_tool] + "   •   RMB drag: rotate   •   Wheel: zoom"
+		status.text = {"spudger": "Scrape   ↔", "ipa-wipe": "Wipe   ↔",
+			"paste-syringe": "Hold to dispense" if face == "die" else "Imprint · Apply paste on the die"}[bench.tools.equipped_tool]
 	var part := bearing_face()
 	if part != "":
 		# With the rotor out, frame the shaft from the side or look down into the bearing.
@@ -385,7 +441,7 @@ func frame_view() -> void:
 			center = bench.bearing.shaft.global_position
 			distance = maxf(bench.bearing.SHAFT_LENGTH * 2.4 * fan_scale / tan(deg_to_rad(camera.fov * 0.5)), 0.05)
 			direction = (fan_basis.z.normalized() + fan_basis.y.normalized() * 0.25).normalized()
-			status.text = "FAN SHAFT  /  Hold and drag LMB along the shaft to wipe off the gunk"
+			status.text = "Wipe shaft   ↔"
 		else:
 			# Keep the rotor resting beside the housing in view so it can be clicked back in.
 			var sleeve: Vector3 = bench.bearing.sleeve.global_position
@@ -393,34 +449,29 @@ func frame_view() -> void:
 			center = sleeve.lerp(hub, 0.4)
 			distance = maxf(sleeve.distance_to(hub) * 0.9 / tan(deg_to_rad(camera.fov * 0.5)), 0.05)
 			direction = (fan_basis.y.normalized() + fan_basis.z.normalized() * 0.45).normalized()
-			status.text = "FAN BEARING  /  Hold LMB on the bearing for a drop of oil. Click the rotor to refit it"
-		status.text += "   •   RMB drag: rotate   •   Wheel: zoom"
-	elif mode == "service" and subject == bench.bearing.fan and "fan-assembly" in bench.service.removed:
-		status.text = "FAN SERVICE  /  " + ("Click the rotor to refit it" if "fan-rotor" in bench.bearing.opened else
-			"Click the hub to pull the rotor out" if "hub-label" in bench.bearing.opened else
-			"Click the hub sticker to peel it off") + "   •   RMB drag: rotate   •   Wheel: zoom"
+			status.text = "Hold to oil   ·   Click rotor to refit"
+	elif mode == "service" and subject == bench.bearing.fan and "fan-assembly" in bench.service.removed and not bench.tools.blower_equipped():
+		status.text = "Refit rotor" if "fan-rotor" in bench.bearing.opened else "Pull hub" if "hub-label" in bench.bearing.opened else "Peel hub sticker"
 	if can_flick():
-		status.text = "Click or drag a blade to flick it   •   " + ("Click hub sticker to peel   •   " if subject == bench.bearing.fan else "") + "T: tools   •   RMB: rotate   •   Wheel: zoom"
+		status.text = "Flick blade" + ("   ·   " + status.text if subject == bench.bearing.fan else "")
 	if mode == "service" and bench.tools.equipped_tool in bench.tools.GLUE_TOOLS:
-		status.text = "WARRANTY GLUE  /  " + ("Hold LMB to heat every blob facing you until they go soft and glossy; flip for the other side" if bench.tools.equipped_tool == "heat-gun" else
-			"Hold LMB on softened glue to suck it off") + ("" if not bench.glue.sealed.is_empty() else ". No glue left on this card") + "   •   RMB drag: rotate   •   Wheel: zoom"
+		status.text = "Heat until glossy" if bench.tools.equipped_tool == "heat-gun" else "Lift softened glue"
+		if bench.glue.sealed.is_empty(): status.text = "No glue left"
 	if mode == "service" and bench.tools.equipped_tool in bench.tools.PAINT_TOOLS:
 		var paint: Node = bench.paint
 		var blocked: String = paint.spray_block(subject)
-		var asked: String = "" if paint.wanted_colour == "" else "  (they asked for %s)" % paint.paint_label(paint.wanted_colour, paint.wanted_finish)
-		status.text = "RESPRAY  /  Gun: %s%s  /  " % [paint.paint_label(paint.gun_colour, paint.gun_finish), asked] + (
-			"Hold LMB and sweep the spray over the shroud; rotate to reach its sides" if blocked == "" else blocked) + "   •   RMB drag: rotate"
+		var asked: String = "" if paint.wanted_colour == "" else "   ·   " + paint.paint_label(paint.wanted_colour, paint.wanted_finish)
+		status.text = "RESPRAY" + asked + "   ↔" if blocked == "" else blocked
 	if mode == "service" and loupe_view():
-		status.text = "LOUPE  /  Click: centre and magnify   •   Wheel: zoom   •   RMB drag: rotate"
+		status.text = "Click to magnify"
 		if subject == bench.gpu:
 			# The card opens on its gold fingers, looking at the fan-side face from past the edge.
 			var card: Basis = bench.gpu.global_basis
 			center = bench.connector.centre()
 			distance = maxf(bench.connector.span() * 0.45 / tan(deg_to_rad(camera.fov * 0.5)), 0.1)
 			direction = (card.y.normalized() + card.z.normalized() * 0.8).normalized()
-			status.text = "EDGE CONNECTOR  /  " + status.text.trim_prefix("LOUPE  /  ")
 	if plate_in_hand():
-		status.text = "Click the fan shroud to remove four screws, or flip the GPU and click the back plate."
+		status.text = "Click fan shroud or back plate"
 	update_camera()
 
 func plate_in_hand() -> bool:
@@ -643,7 +694,8 @@ func return_equipped_tool() -> void:
 	bench.cancel_press()
 	await bench.tools.return_tool()
 	if bench.tools.equipped_tool != "": return
-	status.text = "Tool returned. Click or drag a blade to flick it. Use the shroud to lift a loosened fan." if can_flick() else "Tool returned. Click the cable or a loosened part to handle it; RMB rotates the view."
+	gesture.hide()
+	status.text = "Flick blade   ·   Lift shroud" if can_flick() else "Click cable or loose part"
 
 func clean_under_pointer(delta: float) -> void:
 	if mode != "service" or not bench.tools.blower_equipped() or not bench.ready_for_action(): return
@@ -727,6 +779,7 @@ func show_plate() -> void:
 	fit_plate(rear)
 	var settle := clampf(service.plate_progress / service.PLATE_SEAT, 0.0, 1.0)
 	var turn: float = service.plate_turn()
+	if service.plate_refitting: turn = 1.0 - turn
 	var lift := (0.0 if rear else PLATE_DROP * pow(1.0 - settle, 2.0)) + 0.34 * turn
 	plate_view.global_transform = service.plate_seat(rear) * Transform3D(Basis.IDENTITY, Vector3.UP * lift)
 	for index in range(1, 5):
@@ -764,7 +817,34 @@ func subject_cleaning_progress() -> float:
 			remaining += entry.remaining
 	return 1.0 - remaining / total if total > 0 else 1.0
 
+func stow_precision_tool() -> void:
+	precision_view.stow()
+	if cursor_hidden and Input.mouse_mode == Input.MOUSE_MODE_HIDDEN:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	cursor_hidden = false
+
+func show_precision_tool(delta: float) -> void:
+	if mode != "service" or not window_focused or bench.tools.equipped_tool not in precision_view.MODELS:
+		if precision_view.visible or cursor_hidden: stow_precision_tool()
+		return
+	# A SubViewportContainer may forward hover to the viewport inside it.
+	# Check the actual overlay controls, independent of that forwarding.
+	var over_surface := Rect2(Vector2.ZERO, surface.size).has_point(cleaning_pointer)
+	var pointer := surface.global_position + cleaning_pointer
+	for button in return_area.get_parent().get_children():
+		if button.visible and button.get_global_rect().has_point(pointer):
+			over_surface = false
+			break
+	if not over_surface and bench.service.active_screw == "":
+		stow_precision_tool()
+		return
+	precision_view.aim(self, delta)
+	if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+		cursor_hidden = true
+
 func close() -> void:
+	stow_precision_tool()
 	flick_tangent = Vector2.ZERO
 	bench.cancel_press()
 	mode = ""
@@ -778,7 +858,10 @@ func close() -> void:
 	bench.refresh_ui()
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_IN: window_focused = true
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		window_focused = false
+		stow_precision_tool()
 		flick_tangent = Vector2.ZERO
 		plate_dragging = false
 		plate_extension = 0.0
@@ -789,12 +872,18 @@ func _process(delta: float) -> void:
 	sync_proxies()
 	update_camera()
 	return_area.disabled = not can_return_tool()
-	return_area.text = "Return " + bench.tools.NAMES[bench.tools.equipped_tool] if bench.tools.equipped_tool != "" else "Tool returned"
+	return_area.visible = mode == "service" and bench.tools.equipped_tool != ""
+	if measured_hint != status.text:
+		measured_hint = status.text
+		var font := status.get_theme_font("font")
+		hint_width = ceilf(font.get_string_size(measured_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x) + 4
+	status.custom_minimum_size.x = minf(hint_width, overlay.size.x - 126)
 	cleaning_pointer = surface.get_local_mouse_position()
 	clean_under_pointer(delta)
 	paste_under_pointer(delta)
 	place_work_tool(delta)
 	bearing_under_pointer(delta)
+	show_precision_tool(delta)
 	glue_under_pointer(delta)
 	paint_under_pointer(delta)
 	hold_spray_gun(delta)
@@ -810,10 +899,15 @@ func _process(delta: float) -> void:
 	if id != "": selected_screw = id
 	puff_view.visible = bench.cleaning.puffs.visible
 	lens.visible = mode == "service" and loupe_view()
-	progress.visible = mode == "service" and not lens.visible
+	var tool: String = bench.tools.equipped_tool
+	progress.visible = mode == "service" and (tool in bench.tools.GLUE_TOOLS or tool in bench.tools.PAINT_TOOLS or tool == "paste-syringe" or bench.service.active_screw != "")
 	if lens.visible:
 		(lens.material as ShaderMaterial).set_shader_parameter("view_size", lens.size)
 		(lens.get_node("Magnification") as Label).text = "%d×" % maxi(1, roundi(2.0 / zoom))
 	elif zoom < VIEW_ZOOM:
 		zoom = VIEW_ZOOM
-	progress.value = subject_cleaning_progress() * 100 if bench.tools.blower_equipped() else paste_progress() * 100 if bench.tools.equipped_tool in bench.tools.SURFACE_TOOLS else bench.glue.progress() * 100 if bench.tools.equipped_tool in bench.tools.GLUE_TOOLS else bench.paint.progress() * 100 if bench.tools.equipped_tool in bench.tools.PAINT_TOOLS else bench.service.plate_turn() * 100 if bench.tools.equipped_tool in bench.tools.PLATE_TOOLS else bench.service.turns[selected_screw].progress * 100 if bench.service.turns.has(selected_screw) else 0
+	if progress.visible:
+		if tool in bench.tools.GLUE_TOOLS: progress.value = bench.glue.progress() * 100
+		elif tool in bench.tools.PAINT_TOOLS: progress.value = bench.paint.progress() * 100
+		elif tool == "paste-syringe": progress.value = paste_progress() * 100
+		elif bench.service.turns.has(selected_screw): progress.value = bench.service.turns[selected_screw].progress * 100

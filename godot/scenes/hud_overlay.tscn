@@ -2,16 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/hud_overlay.gd" id="1"]
 
-[sub_resource type="StyleBoxFlat" id="Panel"]
-content_margin_left = 14.0
-content_margin_top = 10.0
-content_margin_right = 14.0
-content_margin_bottom = 10.0
-bg_color = Color(0.105, 0.135, 0.155, 0.86)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
+[ext_resource type="Script" path="res://scripts/bench_ui.gd" id="2"]
 
 [sub_resource type="StyleBoxFlat" id="Paper"]
 content_margin_left = 16.0
@@ -36,187 +27,255 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("1")
 
-[node name="ShopBar" type="PanelContainer" parent="."]
+[node name="ShopBar" type="VBoxContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 1
+mouse_filter = 2
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -372.0
+offset_left = -20.0
 offset_top = 28.0
-offset_right = -16.0
-offset_bottom = 128.0
+offset_right = -20.0
 grow_horizontal = 0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("Panel")
+theme_override_constants/separation = 6
 
-[node name="Rows" type="VBoxContainer" parent="ShopBar"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 2
-
-[node name="Top" type="HBoxContainer" parent="ShopBar/Rows"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 8
-
-[node name="Money" type="Label" parent="ShopBar/Rows/Top"]
+[node name="Instrument" type="PanelContainer" parent="ShopBar"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.443, 0.902, 0.69, 1)
-theme_override_font_sizes/font_size = 24
+mouse_filter = 2
+size_flags_horizontal = 8
+
+[node name="Top" type="HBoxContainer" parent="ShopBar/Instrument"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="Daylight" type="Control" parent="ShopBar/Instrument/Top"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("2")
+
+[node name="Clock" type="Label" parent="ShopBar/Instrument/Top"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 22
+text = "10:00"
+size_flags_vertical = 4
+
+[node name="Divider" type="VSeparator" parent="ShopBar/Instrument/Top"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+
+[node name="Money" type="Label" parent="ShopBar/Instrument/Top"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 22
 text = "$100"
+size_flags_vertical = 4
 
-[node name="Gain" type="Label" parent="ShopBar/Rows/Top"]
+[node name="FundsTag" type="Label" parent="ShopBar/Instrument/Top"]
 unique_name_in_owner = true
-visible = false
 layout_mode = 2
-theme_override_colors/font_color = Color(0.443, 0.902, 0.69, 1)
+mouse_filter = 2
+theme_override_font_sizes/font_size = 19
+text = "∞"
+size_flags_vertical = 4
+
+[node name="Gain" type="Label" parent="ShopBar/Instrument/Top"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 17
+text = ""
+size_flags_vertical = 4
+
+[node name="Ticket" type="PanelContainer" parent="ShopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+size_flags_horizontal = 8
+
+[node name="Order" type="HBoxContainer" parent="ShopBar/Ticket"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="JobIcon" type="Control" parent="ShopBar/Ticket/Order"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("2")
+
+[node name="Job" type="Label" parent="ShopBar/Ticket/Order"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
 theme_override_font_sizes/font_size = 18
-text = "+$0"
-vertical_alignment = 1
+text = "Dust"
+size_flags_vertical = 4
 
-[node name="FundsTag" type="Label" parent="ShopBar/Rows/Top"]
+[node name="Price" type="Label" parent="ShopBar/Ticket/Order"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.62, 0.68, 0.71, 1)
-theme_override_font_sizes/font_size = 11
-text = "UNLIMITED FUNDS"
-vertical_alignment = 1
+mouse_filter = 2
+theme_override_font_sizes/font_size = 18
+text = "$40"
+size_flags_vertical = 4
 
-[node name="Clock" type="Label" parent="ShopBar/Rows/Top"]
+[node name="Hatch" type="Label" parent="ShopBar"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "DAY 1  09:00"
-horizontal_alignment = 2
-vertical_alignment = 1
+mouse_filter = 2
+theme_override_font_sizes/font_size = 17
+text = ""
+size_flags_vertical = 4
 
-[node name="Job" type="Label" parent="ShopBar/Rows"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "No job on the bench"
-autowrap_mode = 3
-
-[node name="JobDetail" type="Label" parent="ShopBar/Rows"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.78, 0.82, 0.84, 1)
-theme_override_font_sizes/font_size = 13
-autowrap_mode = 3
-
-[node name="Board" type="Label" parent="ShopBar/Rows"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.62, 0.68, 0.71, 1)
-theme_override_font_sizes/font_size = 13
-autowrap_mode = 3
-
-[node name="Hatch" type="Label" parent="ShopBar/Rows"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.78, 0.36, 1)
-theme_override_font_sizes/font_size = 14
-autowrap_mode = 3
-
-[node name="Prompt" type="Label" parent="."]
+[node name="Aim" type="CenterContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 8
+mouse_filter = 2
 anchor_left = 0.5
+anchor_right = 0.5
 anchor_top = 0.5
-anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -360.0
-offset_top = 22.0
-offset_right = 360.0
-offset_bottom = 80.0
+offset_top = 23.0
+offset_bottom = 23.0
 grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
-theme_override_constants/outline_size = 5
-theme_override_font_sizes/font_size = 17
-horizontal_alignment = 1
-autowrap_mode = 3
 
-[node name="Hands" type="PanelContainer" parent="."]
+[node name="Action" type="PanelContainer" parent="Aim"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+
+[node name="Row" type="HBoxContainer" parent="Aim/Action"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="ActionKey" type="Label" parent="Aim/Action/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 17
+text = "E"
+size_flags_vertical = 4
+
+[node name="Prompt" type="Label" parent="Aim/Action/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 18
+text = "Place"
+size_flags_vertical = 4
+
+[node name="Hands" type="HBoxContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
+mouse_filter = 2
 anchor_top = 1.0
-anchor_right = 0.5
+anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -340.0
-offset_top = -96.0
-offset_right = 340.0
-offset_bottom = -16.0
-grow_horizontal = 2
+offset_left = 20.0
+offset_right = -20.0
+offset_top = -20.0
+offset_bottom = -20.0
 grow_vertical = 0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("Panel")
 
-[node name="Slots" type="HBoxContainer" parent="Hands"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 16
-
-[node name="Left" type="VBoxContainer" parent="Hands/Slots"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-theme_override_constants/separation = 0
-
-[node name="LeftTitle" type="Label" parent="Hands/Slots/Left"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.62, 0.68, 0.71, 1)
-theme_override_font_sizes/font_size = 11
-text = "LEFT HAND"
-
-[node name="LeftItem" type="Label" parent="Hands/Slots/Left"]
+[node name="Left" type="PanelContainer" parent="Hands"]
 unique_name_in_owner = true
 layout_mode = 2
+mouse_filter = 2
+
+
+[node name="Row" type="HBoxContainer" parent="Hands/Left"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="LeftIcon" type="Control" parent="Hands/Left/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("2")
+
+[node name="LeftItem" type="Label" parent="Hands/Left/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
 theme_override_font_sizes/font_size = 17
-text = "Empty"
+text = ""
+size_flags_vertical = 4
 
-[node name="LeftKeys" type="Label" parent="Hands/Slots/Left"]
+[node name="LeftKey" type="Label" parent="Hands/Left/Row"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.78, 0.82, 0.84, 1)
-theme_override_font_sizes/font_size = 13
-autowrap_mode = 3
-
-[node name="Divider" type="VSeparator" parent="Hands/Slots"]
-layout_mode = 2
 mouse_filter = 2
-
-[node name="Right" type="VBoxContainer" parent="Hands/Slots"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-theme_override_constants/separation = 0
-
-[node name="RightTitle" type="Label" parent="Hands/Slots/Right"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.62, 0.68, 0.71, 1)
-theme_override_font_sizes/font_size = 11
-text = "RIGHT HAND"
-
-[node name="RightItem" type="Label" parent="Hands/Slots/Right"]
-unique_name_in_owner = true
-layout_mode = 2
 theme_override_font_sizes/font_size = 17
-text = "Empty"
+text = ""
+size_flags_vertical = 4
 
-[node name="RightKeys" type="Label" parent="Hands/Slots/Right"]
+[node name="LeftKeys" type="Label" parent="Hands/Left/Row"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.78, 0.82, 0.84, 1)
-theme_override_font_sizes/font_size = 13
-autowrap_mode = 3
+mouse_filter = 2
+theme_override_font_sizes/font_size = 17
+text = ""
+size_flags_vertical = 4
+
+[node name="Space" type="Control" parent="Hands"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+size_flags_horizontal = 3
+
+[node name="Right" type="PanelContainer" parent="Hands"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+
+[node name="Row" type="HBoxContainer" parent="Hands/Right"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="RightIcon" type="Control" parent="Hands/Right/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("2")
+
+[node name="RightItem" type="Label" parent="Hands/Right/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 17
+text = ""
+size_flags_vertical = 4
+
+[node name="RightKey" type="Label" parent="Hands/Right/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 17
+text = ""
+size_flags_vertical = 4
+
+[node name="RightKeys" type="Label" parent="Hands/Right/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 17
+text = ""
+size_flags_vertical = 4
 
 [node name="Receipt" type="PanelContainer" parent="."]
 unique_name_in_owner = true

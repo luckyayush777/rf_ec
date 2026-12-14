@@ -46,29 +46,25 @@ func run() -> void:
 
 	# The shop bar with an empty bench.
 	expect(overlay.money.text == "$%d" % jobs.balance, "The bar shows %s, not the balance $%d" % [overlay.money.text, jobs.balance])
-	expect(overlay.clock.text == "DAY 1  10:00", "The bar's clock reads %s" % overlay.clock.text)
-	expect("No job" in overlay.job_label.text and "shop computer" in overlay.job_detail.text, "The empty bench did not point at the shop computer")
-	expect(overlay.board.text.begins_with("Board: %d job" % jobs.offers.size()), "The board line reads \"%s\"" % overlay.board.text)
+	expect(overlay.clock.text == "10:00", "The bar's clock reads %s" % overlay.clock.text)
+	expect(overlay.job_label.text == "Shop PC  ·  %d jobs" % jobs.offers.size(), "The idle ticket should point to the job board")
 	expect(not overlay.hatch.visible, "The hatch line showed with nobody at the window")
 
 	# The prompt lists only what works on the aimed thing; the key list lives in the Escape menu.
 	expect(hud.interaction_hint == overlay.prompt, "The action prompt is not the overlay's")
 	hud.update_reticle({"action": "parcel"}, bench.tools, bench.inspection, bench.service, true)
-	expect(hud.interaction_hint.text == "[E] pick up the parcel", "The parcel prompt reads \"%s\"" % hud.interaction_hint.text)
+	expect(hud.interaction_hint.text == "pick up the parcel" and overlay.get_node("%ActionKey").visible, "The parcel prompt reads \"%s\"" % hud.interaction_hint.text)
 	hud.update_reticle({}, bench.tools, bench.inspection, bench.service, true)
 	expect(hud.interaction_hint.text == "", "Aiming at nothing still prompted \"%s\"" % hud.interaction_hint.text)
 	expect(hud.menu_section_buttons.controls.get_parent().visible and "R  focus on the held part" in hud.controls_label.text,
 		"The Escape menu has no Controls section")
 
-	# A tech's card: number, faults, pay and due day; the trade slot while the parcel waits.
+	# Tech ticket, price and delivery destination.
 	var job: Dictionary = jobs.make_job(["dust"], "tech")
 	jobs.offers[0] = job
 	expect(jobs.accept(job.id), "The tech's job could not be accepted")
 	overlay.refresh()
-	expect(("#%d" % job.id) in overlay.job_label.text and RepairJobs.fault_labels(["dust"])[0] in overlay.job_label.text,
-		"The job line reads \"%s\"" % overlay.job_label.text)
-	expect(job.customer in overlay.job_detail.text and ("$%d" % job.pay) in overlay.job_detail.text and jobs.due_text(job) in overlay.job_detail.text,
-		"The job detail reads \"%s\"" % overlay.job_detail.text)
+	expect(overlay.job_label.text == RepairJobs.fault_labels(["dust"])[0] and overlay.get_node("%Price").text == "$%d" % job.pay, "Tech ticket lost fault or price")
 	bench.delivery_window.arrival_delay = 0.1
 	expect(await wait_for(func(): return bench.delivery_box.location == "sill" and not bench.delivery_window.busy()), "The parcel never reached the trade slot")
 	overlay.refresh()
@@ -78,7 +74,7 @@ func run() -> void:
 	bench.pick_up_parcel()
 	await create_timer(0.35).timeout
 	overlay.refresh()
-	expect(overlay.hands.visible and overlay.left_item.text == "Parcel" and "[Q] put back" in overlay.left_keys.text,
+	expect(overlay.hands.visible and overlay.left_item.text == "Parcel" and overlay.left_keys.text == "Put back" and not overlay.get_node("%Right").visible,
 		"Carrying the parcel showed %s / %s" % [overlay.left_item.text, overlay.left_keys.text])
 	bench.set_down_parcel(bench.parcel_spot)
 	await create_timer(0.45).timeout
@@ -87,18 +83,18 @@ func run() -> void:
 	overlay.refresh()
 	expect(not overlay.hatch.visible, "The hatch line stayed up after the parcel came in")
 
-	# The card in the left hand: Q puts it back while the tool hand is empty.
+	# A card and the tool shortcut occupy opposite corners.
 	await stand(bench, Vector3(-3, -4.35, 6), bench.gpu.global_position)
 	bench.inspection.lift()
 	await create_timer(0.6).timeout
 	overlay.refresh()
-	expect(overlay.left_item.text == "GPU" and "[R] focus" in overlay.left_keys.text and "[Q] put back" in overlay.left_keys.text,
+	expect(overlay.left_item.text == "GPU" and overlay.left_keys.text == "Inspect" and overlay.get_node("%LeftKey").text == "R",
 		"Holding the card showed %s / %s" % [overlay.left_item.text, overlay.left_keys.text])
-	expect(overlay.right_item.text == "Empty" and "[T] tool bag" in overlay.right_keys.text, "The empty tool hand showed %s" % overlay.right_item.text)
+	expect(not overlay.right_item.visible and overlay.right_keys.text == "Tools", "The empty tool hand showed %s" % overlay.right_item.text)
 	bench.inspection.put_down()
 	await create_timer(0.6).timeout
 
-	# A tool in the right hand takes Q; the left hand no longer offers it.
+	# While a tool is equipped, T offers a swap.
 	await stand(bench, Vector3(3, -4.35, 6), bench.gpu.global_position)
 	await bench.tools.equip("air-blower")
 	expect(bench.tools.equipped_tool == "air-blower", "The air blower could not be equipped")
@@ -106,15 +102,16 @@ func run() -> void:
 	bench.inspection.lift()
 	await create_timer(0.6).timeout
 	overlay.refresh()
-	expect(overlay.right_item.text == "Air blower" and "[Hold LMB] blow" in overlay.right_keys.text and "[Q] put away" in overlay.right_keys.text,
+	expect(overlay.right_item.text == "Air Blower" and overlay.right_keys.text == "Swap",
 		"The blower hand showed %s / %s" % [overlay.right_item.text, overlay.right_keys.text])
-	expect(overlay.left_item.text == "GPU" and not "[Q]" in overlay.left_keys.text, "Q was offered on both hands: %s" % overlay.left_keys.text)
+	expect(overlay.left_item.text == "GPU" and overlay.left_item.global_position.x < overlay.size.x * 0.25 and
+		overlay.right_item.global_position.x > overlay.size.x * 0.75, "The hand controls did not stay in opposite corners")
 	await capture("hud-hands")
 	bench.inspection.put_down()
 	await create_timer(0.6).timeout
 	await bench.tools.return_tool()
 	overlay.refresh()
-	expect(overlay.right_item.text == "Empty", "The blower stayed in hand after Q")
+	expect(not overlay.right_item.visible, "The blower stayed in hand after Q")
 
 	# The card goes back: a receipt and the money rising by the balance.
 	bench.cleaning.celebrated = true
@@ -139,7 +136,7 @@ func run() -> void:
 	jobs.offers[0] = customer
 	expect(jobs.accept(customer.id), "The customer's job could not be accepted")
 	overlay.refresh()
-	expect("Diagnose" in overlay.job_label.text and ("quote $%d" % customer.quote) in overlay.job_detail.text, "The customer's job line reads \"%s\" / \"%s\"" % [overlay.job_label.text, overlay.job_detail.text])
+	expect("Diagnose" in overlay.job_label.text and overlay.get_node("%Price").text == "~$%d" % customer.quote, "Customer ticket should show a quote")
 	expect(overlay.hatch.visible and "walking up" in overlay.hatch.text, "The hatch line did not say the customer was coming: \"%s\"" % overlay.hatch.text)
 	expect(await wait_for(func(): return bench.delivery_box.location == "sill" and not bench.delivery_window.busy()), "The customer's parcel never reached the hatch")
 	bench.pick_up_parcel()

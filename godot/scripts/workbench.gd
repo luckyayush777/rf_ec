@@ -387,6 +387,7 @@ func boot_save() -> void:
 ## and the player starts facing the delivery hatch they are walking up to.
 func welcome() -> void:
 	if delivery_window == null: return
+	if shop != null: shop.starter_equipment()
 	jobs.welcome()
 	var body: Node3D = camera_rig.body
 	if body == null: return
@@ -533,41 +534,12 @@ func refresh_ui() -> void:
 	# Build view keeps the status line for its own notices; leaving it refreshes the room's.
 	if service.busy or tools.busy or (build_view != null and build_view.active): return
 	if not camera_rig.legacy_test_mode and not gpu.visible:
-		if not jobs.checkout.is_empty():
-			hud.set_status("Finish payment at the register left of the hatch." if jobs.checkout_ready() else "Meet the customer at the hatch to take payment.")
-			return
-		var customer: String = jobs.active().get("customer", "")
-		hud.set_status("Unboxing the card..." if jobs.busy else
-			("Start with a blower-only cleaning job on the shop computer; F4 there opens the tool and equipment shop." if progression_enabled else "No card on the bench. Take a repair job on the shop computer by the front wall.") if jobs.active().is_empty() else
-			"%s is walking the card up the garden path to the delivery hatch under the window." % customer if delivery_box.location == "outside" and delivery_window.visitor_coming() else
-			"%s's parcel is on its way by courier. It comes in through the trade slot beside the delivery hatch." % customer if delivery_box.location == "outside" else
-			"%s's parcel is on the counter by the %s under the window. Click it to carry it to the repair desk." % [customer,
-				"trade slot" if jobs.is_tech(jobs.active()) else "delivery hatch"] if delivery_box.location == "sill" else
-			"Carry the parcel to the repair desk, aim at a clear spot and press E or click to set it down. Q puts it back on the hatch." if delivery_box.location == "held" else
-			"%s's card has arrived. Click the box on the repair desk to open it; %s." % [customer,
-				"the tech's tag on the lid lists the faults they found" if jobs.is_tech(jobs.active()) else "the customer left a note on the lid"])
+		# The ticket already shows the destination and payment state.
+		if delivery_box.location == "desk": hud.set_status("Open the box on the desk.")
+		else: hud.set_status("")
 		return
 	if not camera_rig.legacy_test_mode:
-		var return_hint := first_return_hint()
-		hud.set_status("Carrying the empty box. Aim at a clear patch of floor or desk and press E or click to set it down; Q puts it back." if carrying_empty_box() else
-			return_hint if return_hint != "" else
-			"GPU powered on the test board. Watch the monitor; hold LMB on the card and move the mouse to rock it in its slot. E removes it." if testing_station.installed else
-			"Part in left hand. E on the mat places it and keeps your tool; R opens focus, T the tool bag. RMB rotates and F flips." if inspection.held or service.held_part != "" else
-			"Thermal camera: hold RMB to scan visible surfaces. Q returns it to the stand." if tools.equipped_tool == "thermal-camera" else
-			"E picks up a part with the blower equipped. Click a part to rotate and clean it in focus." if tools.blower_equipped() else
-			"Click the board or a screw to work in focus. E picks up a part with the %s equipped." % tools.NAMES[tools.equipped_tool] if tools.driver_equipped() else
-			"Click the GPU. Click the fan shroud, or place the plate on the back and drag either end outward." if tools.equipped_tool == "screw-plate" else
-			"Click the GPU or the detached heatsink to scrape old paste in focus." if tools.equipped_tool == "spudger" else
-			"Click the scraped die, heatsink base or detached fan to wipe in focus." if tools.equipped_tool == "ipa-wipe" else
-			"Click the detached fan, pull its rotor, then hold on the bearing to oil it." if tools.equipped_tool == "fan-oiler" else
-			"Click the clean GPU die, then hold to squeeze fresh paste." if tools.equipped_tool == "paste-syringe" else
-			"Click the GPU to look over its gold fingers through the loupe." if tools.equipped_tool == "loupe" else
-			"Click the GPU, then hold LMB to heat every glue blob facing you until they go soft. Q returns the gun to its stand." if tools.equipped_tool == "heat-gun" else
-			"Click the GPU, then hold on softened glue to suck it off. Q returns the pen to the tool roll." if tools.equipped_tool == "suction-pen" else
-			"Spray gun loaded with %s. Click the detached fan assembly, then hold LMB and sweep the spray over the shroud. Q returns the gun to its stand." % paint.paint_label(paint.gun_colour, paint.gun_finish) if tools.equipped_tool == "spray-gun" else
-			"RMB + mouse rotates the held part. Aim at a clear table spot and press E to place it; Q refits it." if service.held_part != "" else
-			"GPU in left hand. E places it at the green marker; RMB rotates, F flips, Q returns it to the holder." if inspection.held else
-			"Aim at the GPU or a tool and press E." + ("" if "thermal-camera" in tools.locked else " The orange instrument is the thermal camera."))
+		hud.set_status(first_return_hint() if not inspection.held and service.held_part == "" else "")
 		return
 	hud.set_status("Setting the GPU down..." if inspection.moving and not inspection.held else
 		"Lifting the GPU..." if inspection.moving else

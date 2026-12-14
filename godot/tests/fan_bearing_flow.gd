@@ -129,11 +129,25 @@ func run() -> void:
 	await open_fan(bench, fan)
 	expect(view.bearing_face() == "bearing", "Oiler did not frame the bearing")
 	var sleeve_point: Vector2 = screen(view, bearing.sleeve)
+	if DisplayServer.get_name() != "headless":
+		var hover := InputEventMouseMotion.new()
+		hover.position = view.surface.global_position + sleeve_point
+		root.push_input(hover)
+		view.cleaning_pointer = sleeve_point
+		view.show_precision_tool(0.1)
+		expect(view.cursor_hidden and view.precision_view.visible, "Oiler did not replace the cursor on hover (mode %s, focus %s, hover %s)" % [Input.mouse_mode, view.window_focused, root.gui_get_hovered_control()])
 	click(view, sleeve_point)
 	# The first drop falls shortly after the press, then one every 0.4 s.
+	view.set_process(false)
 	for step in range(14):
 		view.cleaning_pointer = sleeve_point
 		view.bearing_under_pointer(0.05)
+		view.precision_view.aim(view, 0.05)
+		if step == 1:
+			expect(view.precision_view.drop.visible and view.precision_view.models["fan-oiler"].visible and bearing.oil_drops == 0,
+				"No oil formed at the needle before the first drop")
+			await capture("fan-bearing-dropper")
+	view.set_process(true)
 	bearing.end()
 	expect(bearing.oil_drops == 2 and bearing.oil_bead.visible, "A short hold on the bearing did not give two drops (%d)" % bearing.oil_drops)
 	expect(bearing.oil_audio.playing, "The oil drop made no sound")

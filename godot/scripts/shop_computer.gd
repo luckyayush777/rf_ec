@@ -7,6 +7,7 @@ extends Node3D
 ## steps away.
 signal used(active: bool)
 
+const Face = preload("res://scripts/bench_ui.gd")
 const UI = preload("res://scripts/screen_ui.gd")
 const CRT = preload("res://shaders/crt_screen.gdshader")
 const AudioMix = preload("res://scripts/audio_mix.gd")
@@ -59,6 +60,8 @@ var bill_stamp := -1
 var tab_buttons: Dictionary = {}
 var content: VBoxContainer
 var prompt_label: Label
+var job_notes: VBoxContainer
+var selected_row: PanelContainer
 var hidden_tool: Node3D
 var blink := 0.0
 var led_on := {}
@@ -363,6 +366,8 @@ func build_page() -> void:
 	page_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(page_scroll)
 	page_scroll.add_child(content)
+	job_notes = VBoxContainer.new()
+	column.add_child(job_notes)
 	rule(column, DIM)
 	var footer := HBoxContainer.new()
 	column.add_child(footer)
@@ -387,6 +392,10 @@ func refresh() -> void:
 		var selected: bool = id == tab
 		tab_buttons[id].add_theme_stylebox_override("normal", frame(PHOSPHOR if selected else BG, PHOSPHOR if selected else DIM))
 		tab_buttons[id].add_theme_color_override("font_color", BG if selected else PHOSPHOR)
+	selected_row = null
+	UI.clear(job_notes)
+	job_notes.visible = tab == "board"
+	prompt_label.get_parent().visible = tab != "board"
 	UI.clear(content)
 	match tab:
 		"board": build_board()
@@ -410,47 +419,84 @@ func wrapped(value: String, size: int, width: float, color: Color = PHOSPHOR) ->
 	return item
 
 func build_board() -> void:
-	content.add_child(text("OPEN REPAIR REQUESTS", 20, BRIGHT, true))
-	content.add_child(wrapped("TECHS PAY THE POSTED PRICE AND WANT IT RIGHT AND FAST. CUSTOMERS PAY YOUR BILL; HOW HAPPY THEY ARE COLOURS THE MAP (N).", 13, 700, DIM))
 	for offer in jobs.offers:
 		var tech: bool = jobs.is_tech(offer)
-		var missing: Array = jobs.missing_equipment(offer)
+		var locked: bool = not jobs.missing_equipment(offer).is_empty()
+		var panel := PanelContainer.new()
+		panel.custom_minimum_size.y = 100
+		panel.add_theme_stylebox_override("panel", frame(BG, DIM, 16, 10))
+		content.add_child(panel)
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 14)
-		card().add_child(row)
+		row.add_theme_constant_override("separation", 20)
+		panel.add_child(row)
+		row.add_child(Face.new(Face.job_icon(offer), 46, PHOSPHOR))
 		var details := VBoxContainer.new()
 		details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		details.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_child(details)
-		var place: String = jobs.home_text(offer)
-		details.add_child(text("#%d  %s  %s" % [offer.id, ("TECH " if tech else "") + offer.customer.to_upper() + ("" if place == "" else ", " + place.to_upper()),
-			offer.model.to_upper()], 14, DIM))
-		details.add_child(wrapped("> " + offer.complaint if tech else "> NOTE: \"%s\"" % offer.complaint, 15, 470))
-		var regular: String = "" if tech else jobs.regular_text(offer)
-		if regular != "": details.add_child(wrapped("REGULAR: " + regular.to_upper(), 13, 470, BRIGHT))
-		if offer.get("exterior_clean", false): details.add_child(text("STARTER CLEANING / BLOWER ONLY", 13, BRIGHT))
-		if jobs.is_respray(offer): details.add_child(text("MOD / RESPRAY THE FAN SHROUD %s" % Paint.paint_label(offer.paint, offer.get("finish", "gloss")).to_upper(), 13, BRIGHT))
-		if not offer.get("glued", []).is_empty(): details.add_child(text(GLUE_WARNING, 13, BRIGHT))
-		if not missing.is_empty(): details.add_child(wrapped("NEEDS: " + ", ".join(missing).to_upper(), 13, 470, BRIGHT))
-		if tech:
-			details.add_child(text("DIAGNOSED: %d FAULT%s TAGGED ON THE BOX" % [offer.faults.size(), "" if offer.faults.size() == 1 else "S"], 13, DIM))
-		var side := VBoxContainer.new()
-		side.custom_minimum_size.x = 150
-		side.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_child(side)
-		var pay := text("$%d" % offer.pay if tech else "BILL", 26, BRIGHT, true)
-		pay.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		side.add_child(pay)
-		for line in (["FIXED PRICE", jobs.due_text(offer).to_upper()] if tech else ["QUOTE $%d" % offer.quote, jobs.due_text(offer).to_upper()]):
-			var due := text(line, 13, DIM)
-			due.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			side.add_child(due)
-		var accept := term_button("LOCKED" if not missing.is_empty() else "BENCH FULL" if jobs.bench_full() else "ACCEPT", 16)
-		accept.disabled = jobs.bench_full() or not missing.is_empty()
+		var title := "Diagnose"
+		if offer.get("exterior_clean", false): title = "Fan clean"
+		elif jobs.is_respray(offer): title = Paint.paint_label(offer.paint, offer.get("finish", "gloss")).capitalize()
+		elif tech and not offer.faults.is_empty():
+			title = jobs.fault_labels(offer.faults)[0]
+			if offer.faults.size() > 1: title += " +%d" % (offer.faults.size() - 1)
+		details.add_child(text(title, 24, BRIGHT, true))
+		details.add_child(text(offer.customer, 17, PHOSPHOR))
+		row.add_child(text("$%d" % offer.pay if tech else "~$%d" % offer.quote, 26, BRIGHT, true))
+		var accept := term_button("" if locked else "FULL" if jobs.bench_full() else "Accept", 19)
+		accept.custom_minimum_size = Vector2(116, 46)
+		accept.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		accept.disabled = jobs.bench_full() or locked
+		if locked:
+			accept.add_theme_stylebox_override("disabled", StyleBoxEmpty.new())
+			var lock := Face.new("lock", 36, PHOSPHOR)
+			accept.add_child(lock)
+			lock.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+			lock.grow_horizontal = Control.GROW_DIRECTION_BOTH
+			lock.grow_vertical = Control.GROW_DIRECTION_BOTH
+		else:
+			accept.add_theme_stylebox_override("normal", frame(PHOSPHOR, PHOSPHOR))
+			accept.add_theme_color_override("font_color", BG)
 		accept.name = "Accept%d" % offer.id
 		var id: int = offer.id
 		accept.pressed.connect(func():
 			if jobs.accept(id): tab = "bench")
-		side.add_child(accept)
+		row.add_child(accept)
+		# Buttons stop GUI propagation, including the disabled lock.
+		accept.mouse_entered.connect(select_offer.bind(panel, offer))
+		panel.mouse_entered.connect(select_offer.bind(panel, offer))
+		panel.gui_input.connect(func(event: InputEvent):
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				select_offer(panel, offer))
+		if selected_row == null: select_offer(panel, offer)
+
+## Keep the note below the scroll area so later requests are readable too.
+func select_offer(panel: PanelContainer, offer: Dictionary) -> void:
+	if selected_row == panel: return
+	if selected_row != null: selected_row.add_theme_stylebox_override("panel", frame(BG, DIM, 16, 10))
+	selected_row = panel
+	panel.add_theme_stylebox_override("panel", frame(Color("#092616"), PHOSPHOR, 16, 10))
+	UI.clear(job_notes)
+	var missing: Array = jobs.missing_equipment(offer)
+	var need := "Fixed pay" if jobs.is_tech(offer) else "Customer quote"
+	if offer.get("exterior_clean", false): need = "Blower only"
+	elif jobs.is_tech(offer) and offer.faults.size() > 1: need = " + ".join(jobs.fault_labels(offer.faults))
+	if not missing.is_empty(): need = "Needs " + ", ".join(missing)
+	var line := HBoxContainer.new()
+	job_notes.add_child(line)
+	var gear := wrapped(need, 18, 485, BRIGHT)
+	gear.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(gear)
+	line.add_child(text(jobs.due_text(offer).replace("by end of ", "Due "), 18))
+	var place: String = jobs.home_text(offer)
+	var detail := "#%d  %s" % [offer.id, offer.model]
+	if place != "": detail += "  /  " + place
+	if not offer.get("glued", []).is_empty(): detail += "  /  Warranty glue"
+	job_notes.add_child(wrapped(detail, 14, 690, Color("#69bd89")))
+	if not offer.get("exterior_clean", false):
+		job_notes.add_child(wrapped(offer.complaint, 16, 690))
+	var regular: String = "" if jobs.is_tech(offer) else jobs.regular_text(offer)
+	if regular != "": job_notes.add_child(wrapped("REGULAR: " + regular.to_upper(), 13, 690, BRIGHT))
 
 func build_bench() -> void:
 	if not jobs.checkout.is_empty():

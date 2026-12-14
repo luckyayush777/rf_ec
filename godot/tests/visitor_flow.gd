@@ -160,7 +160,8 @@ func run() -> void:
 	expect(box.visible and box.location == "outside" and box.get_meta("action") == "", "The parcel was not in the customer's hands, out of reach")
 	await process_frame
 	bench.refresh_ui()
-	expect("walking the card up" in bench.hud.status_label.text, "The status did not say the customer was on the way")
+	bench.hud.overlay.refresh()
+	expect("walking up" in bench.hud.overlay.hatch.text and job.customer in bench.hud.overlay.hatch.text, "The ticket did not show who was on the way")
 
 	# Walking the path: the parcel stays in their hands and their feet take real strides.
 	var feet := [visitor.skeleton.find_bone("foot.L"), visitor.skeleton.find_bone("foot.R")]
